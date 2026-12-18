@@ -49,6 +49,7 @@ export async function persistSubmission(database: Db, storageDir: string, seller
     seller,
     storageKey,
     status: "pending",
+    revision: 0,
     averageRating: 0,
     ratingCount: 0,
     totalSales: 0,

@@ -9,6 +9,7 @@ import { createDashboardRouter } from "./routes/dashboard.ts";
 import { createHealthRouter } from "./routes/health.ts";
 import { createSellerApplicationsRouter } from "./routes/seller-applications.ts";
 import { createSellerProductsRouter } from "./routes/seller-products.ts";
+import { createAdminProductsRouter } from "./routes/admin-products.ts";
 
 const handleError: ErrorRequestHandler = (error, _request, response, next) => {
   if (response.headersSent) {
@@ -33,6 +34,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/dashboard", createDashboardRouter(authentication));
   app.use("/api/seller-applications", createSellerApplicationsRouter(clientOrigin, database, authentication));
   app.use("/api/seller/products", createSellerProductsRouter(clientOrigin, database, productStorageDir, authentication));
+  app.use("/api/admin/products", createAdminProductsRouter(clientOrigin, database, authentication));
   app.get("/api/auth/settings", (_request, response) => {
     response.set("Cache-Control", "no-store").json({ googleEnabled: authentication?.googleEnabled ?? false });
   });

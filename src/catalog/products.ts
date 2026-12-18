@@ -1,6 +1,9 @@
 import type { Collection, Document, Filter, ObjectId, Sort } from "mongodb";
 import type { CatalogQuery, CatalogSort } from "./query.ts";
 
+export const productStatuses = ["pending", "approved", "rejected", "archived"] as const;
+export type ProductStatus = (typeof productStatuses)[number];
+
 export interface Product {
   name: string;
   category: string;
@@ -18,12 +21,18 @@ export interface Product {
   averageRating?: number;
   ratingCount?: number;
   totalSales?: number;
-  status: "pending" | "approved" | "rejected" | "archived";
+  status: ProductStatus;
+  revision?: number;
+  rejectionReason?: string;
+  moderatedAt?: Date;
+  moderatedBy?: string;
+  deletedAt?: Date;
+  deletedBy?: string;
   createdAt: Date;
   updatedAt?: Date;
 }
 
-type ProductCard = Pick<Product, "name" | "category" | "shortDescription" | "thumbnailUrl" | "priceInMinorUnits" | "seller" | "fileType" | "createdAt"> & {
+export type ProductCard = Pick<Product, "name" | "category" | "shortDescription" | "thumbnailUrl" | "priceInMinorUnits" | "seller" | "fileType" | "createdAt"> & {
   id: string;
   discountPriceInMinorUnits: number | null;
   effectivePriceInMinorUnits: number;
@@ -32,14 +41,14 @@ type ProductCard = Pick<Product, "name" | "category" | "shortDescription" | "thu
   totalSales: number;
 };
 
-type ProductDetail = ProductCard & Pick<Product, "description" | "fileSizeBytes"> & {
+export type ProductDetail = ProductCard & Pick<Product, "description" | "fileSizeBytes"> & {
   previewImageUrls: string[];
   tags: string[];
   software: string[];
   updatedAt: Date | null;
 };
 
-const cardProjection = {
+export const cardProjection = {
   id: { $toString: "$_id" },
   name: 1,
   category: 1,
@@ -56,6 +65,16 @@ const cardProjection = {
   createdAt: 1,
 };
 
+export const detailProjection = {
+  ...cardProjection,
+  description: 1,
+  fileSizeBytes: 1,
+  previewImageUrls: { $ifNull: ["$previewImageUrls", []] },
+  tags: { $ifNull: ["$tags", []] },
+  software: { $ifNull: ["$software", []] },
+  updatedAt: { $ifNull: ["$updatedAt", null] },
+};
+
 const sortOrders: Record<CatalogSort, Sort> = {
   newest: { createdAt: -1, _id: -1 },
   "price-asc": { effectivePriceInMinorUnits: 1, _id: 1 },
@@ -66,7 +85,7 @@ const sortOrders: Record<CatalogSort, Sort> = {
 const searchableFields = ["name", "description", "shortDescription", "tags", "seller.displayName", "software", "category", "fileType"];
 
 function catalogMatch(query: CatalogQuery): Filter<Product> {
-  const match: Filter<Product> = { status: "approved" };
+  const match: Filter<Product> = { status: "approved", deletedAt: { $exists: false } };
   if (query.category) match.category = query.category;
   if (query.fileType) match.fileType = query.fileType;
   if (query.minRating > 0) match.averageRating = { $gte: query.minRating };
@@ -118,16 +137,10 @@ export async function listProducts(products: Collection<Product>, query: Catalog
 
 export function getProduct(products: Collection<Product>, id: ObjectId) {
   return products.aggregate<ProductDetail>([
-    { $match: { _id: id, status: "approved" } },
+    { $match: { _id: id, status: "approved", deletedAt: { $exists: false } } },
     { $project: {
-      ...cardProjection,
+      ...detailProjection,
       _id: 0,
-      description: 1,
-      fileSizeBytes: 1,
-      previewImageUrls: { $ifNull: ["$previewImageUrls", []] },
-      tags: { $ifNull: ["$tags", []] },
-      software: { $ifNull: ["$software", []] },
-      updatedAt: { $ifNull: ["$updatedAt", null] },
     } },
   ], { maxTimeMS: 3_000 }).next();
 }

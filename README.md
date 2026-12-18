@@ -68,6 +68,12 @@ Applications are embedded in the Better Auth `user` document. Approval sets the 
 
 The digital file is stored using a random storage key in the private server directory, and the product record stores that key and the original file name. The public API excludes both. The default directory is ignored by Git and is outside the public client directory. For deployment, configure `PRIVATE_PRODUCT_DIR` to a persistent private volume accessible to the API server. The upload endpoint accepts ZIP, FIG, PDF, EPUB, PNG, JPEG, SVG, PSD, and PPTX files up to 10 MB. Product files are never extracted or executed by the upload handler.
 
+### Product management and review
+
+Admins can list and view all active management records through `GET /api/admin/products` and `GET /api/admin/products/:id`. Sellers can use `GET /api/seller/products` and `GET /api/seller/products/:id` for their own products. Both lists accept `status=all|pending|approved|rejected|archived`, `q`, and `page`. The detail response includes product metadata, rating, sales, and the current moderation reason. Private storage fields are excluded.
+
+An Admin can send `POST /api/admin/products/:id/moderate` with `action` (`approve`, `reject`, `archive`, or `delete`), `expectedStatus`, `expectedRevision`, and a rejection `reason` when applicable. A conditional MongoDB update checks both status and revision to prevent concurrent or stale review decisions. Approval makes a product public, while rejection and archiving remove it from the public catalog. Deleting sets an archival status and `deletedAt`, removes the listing from management and the catalog, and preserves the underlying private asset and record for purchase history. Subsequent Seller edits should increment the product revision.
+
 To provision an Admin for development or initial deployment, register an account you control and run the following command from the trusted server environment with database access. The role assignment is made directly by the server operator.
 
 ```powershell
