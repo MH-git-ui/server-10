@@ -50,6 +50,17 @@ These endpoints use Better Auth to verify the session against MongoDB on each re
 
 New protected resource endpoints should use the verified user's ID for ownership checks and the corresponding role middleware. The current dashboard endpoints return only the verified user's profile information.
 
+### Seller applications
+
+| Route | Access |
+| --- | --- |
+| `GET /api/seller-applications/me` | Buyer or Seller, their own application |
+| `POST /api/seller-applications/me` | Active Buyer; submit store name, description, and optional portfolio URL |
+| `GET /api/seller-applications?status=pending&page=1` | Admin; list applications by status (`pending`, `approved`, `rejected`, or `all`) |
+| `POST /api/seller-applications/:applicantId/decision` | Admin; review a specific pending application with its `applicationId`, `decision` and rejection `reason` |
+
+Applications are embedded in the Better Auth `user` document. Approval sets the application status and changes the account role to `seller` atomically. Rejection preserves the Buyer role and stores the reason. A rejected applicant can submit a revised application with a new ID. Duplicate submissions and decisions against a stale application return `409`. New seller application data comes from validated application fields and the verified session.
+
 To provision an Admin for development or initial deployment, register an account you control and run the following command from the trusted server environment with database access. The role assignment is made directly by the server operator.
 
 ```powershell

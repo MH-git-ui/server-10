@@ -7,6 +7,7 @@ import { isActiveAccount } from "./authorization.ts";
 import { createCatalogRouter } from "./routes/catalog.ts";
 import { createDashboardRouter } from "./routes/dashboard.ts";
 import { createHealthRouter } from "./routes/health.ts";
+import { createSellerApplicationsRouter } from "./routes/seller-applications.ts";
 
 const handleError: ErrorRequestHandler = (error, _request, response, next) => {
   if (response.headersSent) {
@@ -29,6 +30,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use(createHealthRouter(database));
   app.use("/api/products", createCatalogRouter(database));
   app.use("/api/dashboard", createDashboardRouter(authentication));
+  app.use("/api/seller-applications", createSellerApplicationsRouter(clientOrigin, database, authentication));
   app.get("/api/auth/settings", (_request, response) => {
     response.set("Cache-Control", "no-store").json({ googleEnabled: authentication?.googleEnabled ?? false });
   });
