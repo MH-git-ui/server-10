@@ -13,6 +13,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@better-auth/mongo-adapter": "1.7.30",
+    "better-auth": "1.7.30",
     "cors": "^2.8.6",
     "express": "^5.2.1",
     "mongodb": "^7.8.0"

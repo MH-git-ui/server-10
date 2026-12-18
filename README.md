@@ -21,8 +21,23 @@ The API listens on `http://127.0.0.1:5000` by default. Use `pnpm build` to compi
 | `CLIENT_ORIGIN` | Exact origin of the client allowed by browser CORS | `http://localhost:3000` |
 | `MONGODB_URI` | MongoDB connection string. Add credentials in `.env` or the hosting platform’s environment. | Unset |
 | `MONGODB_DB` | Application database name | `pixelmart` |
+| `BETTER_AUTH_SECRET` | Random persistent signing secret for Better Auth | Unset |
+| `MONGODB_AUTH_TRANSACTIONS` | Set to `true` for a replica set or sharded deployment | `false` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth credentials. Set both to enable Google sign-in. | Unset |
 
 You can use a local MongoDB instance with the example connection string or put your MongoDB Atlas connection string in `.env`. Git ignores `.env`.
+
+## Authentication
+
+Generate `BETTER_AUTH_SECRET` once per environment and set it in the server environment.
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Better Auth runs on `/api/auth` and uses its MongoDB adapter for users, linked credentials, and sessions. Set `CLIENT_ORIGIN` to the actual browser-facing client origin. The Next.js client forwards its same-origin auth requests to Express, which handles password hashing and session cookies. Every public registration starts with the `buyer` role. Use the original sign-in method for an existing email.
+
+For Google sign-in, register `${CLIENT_ORIGIN}/api/auth/callback/google` as the authorized redirect URI in Google Cloud. For local development this is `http://localhost:3000/api/auth/callback/google`.
 
 ## Health endpoints
 
@@ -56,4 +71,4 @@ The API reads the `products` collection. Product records use MongoDB ObjectIds, 
 
 ## Packages
 
-The server uses Express, the MongoDB Node.js driver, and `cors`. TypeScript and type definitions are development dependencies.
+The server uses Express, the MongoDB Node.js driver, `cors`, Better Auth, and the Better Auth MongoDB adapter. TypeScript and type definitions are development dependencies.

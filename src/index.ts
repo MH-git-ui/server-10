@@ -1,11 +1,17 @@
 import { createApp } from "./app.ts";
+import { createAuthentication } from "./auth.ts";
 import { readConfig } from "./config.ts";
 import { createMongoClient } from "./database.ts";
 
 const config = readConfig(process.env);
 const mongoClient = createMongoClient(config.mongoUri);
 const database = mongoClient?.db(config.mongoDatabase) ?? null;
-const app = createApp(config.clientOrigin, database);
+const authentication = database && config.authSecret ? createAuthentication(database, {
+  clientOrigin: config.clientOrigin,
+  google: config.google,
+  secret: config.authSecret,
+}, config.authTransactions ? mongoClient ?? undefined : undefined) : undefined;
+const app = createApp(config.clientOrigin, database, authentication);
 
 const server = app.listen(config.port, config.host, () => {
   console.info(`PixelMart API listening on ${config.host}:${config.port}`);

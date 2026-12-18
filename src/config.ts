@@ -18,11 +18,22 @@ export function readConfig(env: NodeJS.ProcessEnv) {
     throw new Error("CLIENT_ORIGIN must be an HTTP or HTTPS origin such as http://localhost:3000.");
   }
 
+  const authSecret = env.BETTER_AUTH_SECRET?.trim();
+  if (authSecret && authSecret.length < 32) {
+    throw new Error("BETTER_AUTH_SECRET must be at least 32 characters.");
+  }
+
+  const googleClientId = env.GOOGLE_CLIENT_ID?.trim();
+  const googleClientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+
   return {
     host: env.HOST?.trim() || "127.0.0.1",
     port,
     clientOrigin: clientUrl.origin,
     mongoUri: env.MONGODB_URI?.trim() || null,
     mongoDatabase: env.MONGODB_DB?.trim() || "pixelmart",
+    authSecret,
+    authTransactions: env.MONGODB_AUTH_TRANSACTIONS === "true",
+    google: googleClientId && googleClientSecret ? { clientId: googleClientId, clientSecret: googleClientSecret } : undefined,
   };
 }
