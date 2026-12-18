@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import type { ErrorRequestHandler } from "express";
 import type { Db } from "mongodb";
+import { createCatalogRouter } from "./routes/catalog.ts";
 import { createHealthRouter } from "./routes/health.ts";
 
 const handleError: ErrorRequestHandler = (error, _request, response, next) => {
@@ -23,6 +24,7 @@ export function createApp(clientOrigin: string, database: Db | null) {
   }));
 
   app.use(createHealthRouter(database));
+  app.use("/api/products", createCatalogRouter(database));
   app.use((_request, response) => {
     response.status(404).json({ error: "Route not found" });
   });

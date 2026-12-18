@@ -1,0 +1,133 @@
+import type { Collection, Document, Filter, ObjectId, Sort } from "mongodb";
+import type { CatalogQuery, CatalogSort } from "./query.ts";
+
+export interface Product {
+  name: string;
+  category: string;
+  shortDescription: string;
+  description: string;
+  thumbnailUrl: string;
+  previewImageUrls?: string[];
+  priceInMinorUnits: number;
+  discountPriceInMinorUnits?: number | null;
+  seller: { id: string; displayName: string };
+  fileType: string;
+  fileSizeBytes: number;
+  tags?: string[];
+  software?: string[];
+  averageRating?: number;
+  ratingCount?: number;
+  totalSales?: number;
+  status: "pending" | "approved" | "rejected" | "archived";
+  createdAt: Date;
+  updatedAt?: Date;
+}
+
+type ProductCard = Pick<Product, "name" | "category" | "shortDescription" | "thumbnailUrl" | "priceInMinorUnits" | "seller" | "fileType" | "createdAt"> & {
+  id: string;
+  discountPriceInMinorUnits: number | null;
+  effectivePriceInMinorUnits: number;
+  averageRating: number;
+  ratingCount: number;
+  totalSales: number;
+};
+
+type ProductDetail = ProductCard & Pick<Product, "description" | "fileSizeBytes"> & {
+  previewImageUrls: string[];
+  tags: string[];
+  software: string[];
+  updatedAt: Date | null;
+};
+
+const cardProjection = {
+  id: { $toString: "$_id" },
+  name: 1,
+  category: 1,
+  shortDescription: 1,
+  thumbnailUrl: 1,
+  priceInMinorUnits: 1,
+  discountPriceInMinorUnits: { $ifNull: ["$discountPriceInMinorUnits", null] },
+  effectivePriceInMinorUnits: { $ifNull: ["$discountPriceInMinorUnits", "$priceInMinorUnits"] },
+  seller: { id: "$seller.id", displayName: "$seller.displayName" },
+  fileType: 1,
+  averageRating: { $ifNull: ["$averageRating", 0] },
+  ratingCount: { $ifNull: ["$ratingCount", 0] },
+  totalSales: { $ifNull: ["$totalSales", 0] },
+  createdAt: 1,
+};
+
+const sortOrders: Record<CatalogSort, Sort> = {
+  newest: { createdAt: -1, _id: -1 },
+  "price-asc": { effectivePriceInMinorUnits: 1, _id: 1 },
+  "price-desc": { effectivePriceInMinorUnits: -1, _id: -1 },
+  "best-selling": { totalSales: -1, _id: -1 },
+};
+
+const searchableFields = ["name", "description", "shortDescription", "tags", "seller.displayName", "software", "category", "fileType"];
+
+function catalogMatch(query: CatalogQuery): Filter<Product> {
+  const match: Filter<Product> = { status: "approved" };
+  if (query.category) match.category = query.category;
+  if (query.fileType) match.fileType = query.fileType;
+  if (query.minRating > 0) match.averageRating = { $gte: query.minRating };
+
+  if (query.keyword) {
+    const literal = query.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(literal, "i");
+    match.$or = searchableFields.map((field) => ({ [field]: pattern }));
+  }
+
+  return match;
+}
+
+export async function listProducts(products: Collection<Product>, query: CatalogQuery) {
+  const pipeline: Document[] = [
+    { $match: catalogMatch(query) },
+    { $project: cardProjection },
+  ];
+
+  const priceRange: { $gte?: number; $lte?: number } = {};
+  if (query.minPrice !== undefined) priceRange.$gte = query.minPrice;
+  if (query.maxPrice !== undefined) priceRange.$lte = query.maxPrice;
+  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+    pipeline.push({ $match: { effectivePriceInMinorUnits: priceRange } });
+  }
+
+  pipeline.push({
+    $facet: {
+      products: [
+        { $sort: sortOrders[query.sort] },
+        { $skip: query.offset },
+        { $limit: query.pageSize },
+        { $unset: "_id" },
+      ],
+      count: [{ $count: "total" }],
+    },
+  });
+
+  const result = await products.aggregate<{ products: ProductCard[]; count: { total: number }[] }>(pipeline, {
+    maxTimeMS: 3_000,
+  }).next();
+  const total = result?.count[0]?.total ?? 0;
+
+  return {
+    products: result?.products ?? [],
+    pagination: { page: query.page, pageSize: query.pageSize, total, totalPages: Math.ceil(total / query.pageSize) },
+  };
+}
+
+export function getProduct(products: Collection<Product>, id: ObjectId) {
+  return products.aggregate<ProductDetail>([
+    { $match: { _id: id, status: "approved" } },
+    { $project: {
+      ...cardProjection,
+      _id: 0,
+      description: 1,
+      fileSizeBytes: 1,
+      previewImageUrls: { $ifNull: ["$previewImageUrls", []] },
+      tags: { $ifNull: ["$tags", []] },
+      software: { $ifNull: ["$software", []] },
+      updatedAt: { $ifNull: ["$updatedAt", null] },
+    } },
+  ], { maxTimeMS: 3_000 }).next();
+}
