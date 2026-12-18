@@ -8,7 +8,7 @@ export type ModerationAction = (typeof moderationActions)[number];
 
 type ManagementFields = { status: ProductStatus; revision: number; rejectionReason: string | null; moderatedAt: Date | null };
 type ManagedCard = ProductCard & ManagementFields;
-type ManagedDetail = ProductDetail & ManagementFields;
+type ManagedDetail = ProductDetail & ManagementFields & { hasProductFile: boolean };
 
 const managementProjection = {
   status: 1,
@@ -64,11 +64,27 @@ export async function listManagedProducts(products: Collection<Product>, query: 
 export function getManagedProduct(products: Collection<Product>, id: ObjectId, sellerId?: string) {
   return products.aggregate<ManagedDetail>([
     { $match: { _id: id, ...managementFilter(sellerId) } },
-    { $project: { ...detailProjection, ...managementProjection, _id: 0 } },
+    { $project: { ...detailProjection, ...managementProjection, hasProductFile: { $ne: [{ $ifNull: ["$storageKey", ""] }, ""] }, _id: 0 } },
   ], { maxTimeMS: 3_000 }).next();
 }
 
 export type ModerationRequest = { action: ModerationAction; expectedRevision: number; expectedStatus: ProductStatus; reason?: string };
+
+export function readProductRevision(body: Record<string, unknown>) {
+  const { expectedRevision, expectedStatus: rawStatus } = body;
+  const expectedStatus = productStatuses.find((value) => value === rawStatus);
+  if (!expectedStatus || typeof expectedRevision !== "number" || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || expectedRevision >= Number.MAX_SAFE_INTEGER) {
+    throw new ManagementInputError("Invalid product revision. Refresh the product and try again.");
+  }
+  return { expectedStatus, expectedRevision };
+}
+
+export function productRevisionFilter(id: ObjectId, input: ReturnType<typeof readProductRevision>, sellerId?: string): Filter<Product> {
+  const filter: Filter<Product> = { _id: id, ...managementFilter(sellerId), status: input.expectedStatus };
+  if (input.expectedRevision === 0) filter.$or = [{ revision: 0 }, { revision: { $exists: false } }];
+  else filter.revision = input.expectedRevision;
+  return filter;
+}
 
 export function readModerationRequest(body: unknown): ModerationRequest {
   if (!body || typeof body !== "object") throw new ManagementInputError("Choose a moderation action.");
@@ -95,9 +111,7 @@ export async function moderateProduct(products: Collection<Product>, id: ObjectI
   if (input.action !== "delete" && input.expectedStatus === status) throw new ManagementInputError("This product already has the selected status.");
 
   const now = new Date();
-  const filter: Filter<Product> = { _id: id, ...managementFilter(), status: input.expectedStatus };
-  if (input.expectedRevision === 0) filter.$or = [{ revision: 0 }, { revision: { $exists: false } }];
-  else filter.revision = input.expectedRevision;
+  const filter = productRevisionFilter(id, input);
 
   const updated = await products.findOneAndUpdate(filter, {
     $set: {

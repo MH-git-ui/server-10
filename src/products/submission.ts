@@ -1,10 +1,10 @@
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { rm } from "node:fs/promises";
 import { MongoServerError, ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type { Product } from "../catalog/products.ts";
 import { validateProductFile, validateProductFields } from "./validation.ts";
+import { writePrivateProductFile } from "./private-storage.ts";
 
 type SubmittedProduct = Product & { storageKey: string; originalFileName: string };
 
@@ -30,16 +30,7 @@ export async function persistSubmission(database: Db, storageDir: string, seller
     return { id: id.toHexString(), name: existing.name, status: existing.status, created: false };
   }
 
-  const storageKey = randomUUID();
-  await mkdir(storageDir, { recursive: true, mode: 0o700 });
-  const filePath = join(storageDir, storageKey);
-  // The private file is written using a server-generated name, outside any static route.
-  try {
-    await writeFile(filePath, file.buffer, { flag: "wx", mode: 0o600 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") await rm(filePath, { force: true }).catch(() => undefined);
-    throw error;
-  }
+  const { storageKey, filePath } = await writePrivateProductFile(storageDir, file.buffer);
 
   const now = new Date();
   const record: SubmittedProduct & { _id: ObjectId } = {

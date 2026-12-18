@@ -16,6 +16,9 @@ export interface Product {
   seller: { id: string; displayName: string };
   fileType: string;
   fileSizeBytes: number;
+  storageKey?: string;
+  originalFileName?: string;
+  fileHistory?: { storageKey: string; originalFileName?: string; fileType: string; fileSizeBytes: number; revision: number; replacedAt: Date }[];
   tags?: string[];
   software?: string[];
   averageRating?: number;

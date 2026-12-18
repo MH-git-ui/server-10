@@ -40,7 +40,7 @@ function commaList(value: unknown, label: string, required: boolean) {
   return entries;
 }
 
-export function validateProductFields(body: Record<string, unknown>) {
+export function validateProductDetails(body: Record<string, unknown>) {
   const name = field(body.name, "Product name", 2, 120);
   const category = field(body.category, "Category", 1, 64);
   const shortDescription = field(body.shortDescription, "Short description", 10, 240);
@@ -54,11 +54,16 @@ export function validateProductFields(body: Record<string, unknown>) {
   if (discount !== null && discount >= priceInMinorUnits) throw new ProductInputError("The discount price must be less than the regular price.");
   const tags = commaList(body.tags, "Tags", true);
   const software = commaList(body.software, "Software", false);
+  return { name, category, shortDescription, description, thumbnailUrl, previewImageUrls, priceInMinorUnits, discountPriceInMinorUnits: discount, tags, software };
+}
+
+export function validateProductFields(body: Record<string, unknown>) {
+  const details = validateProductDetails(body);
   const submissionKey = typeof body.submissionKey === "string" ? body.submissionKey : "";
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(submissionKey)) {
     throw new ProductInputError("The submission identifier is invalid. Reload the form and try again.");
   }
-  return { submissionKey, name, category, shortDescription, description, thumbnailUrl, previewImageUrls, priceInMinorUnits, discountPriceInMinorUnits: discount, tags, software };
+  return { submissionKey, ...details };
 }
 
 export function productFileType(filename: string) {
