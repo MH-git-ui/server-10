@@ -8,6 +8,7 @@ import { createCatalogRouter } from "./routes/catalog.ts";
 import { createDashboardRouter } from "./routes/dashboard.ts";
 import { createHealthRouter } from "./routes/health.ts";
 import { createSellerApplicationsRouter } from "./routes/seller-applications.ts";
+import { createSellerProductsRouter } from "./routes/seller-products.ts";
 
 const handleError: ErrorRequestHandler = (error, _request, response, next) => {
   if (response.headersSent) {
@@ -19,7 +20,7 @@ const handleError: ErrorRequestHandler = (error, _request, response, next) => {
   response.status(500).json({ error: "Internal server error" });
 };
 
-export function createApp(clientOrigin: string, database: Db | null, authentication?: Authentication) {
+export function createApp(clientOrigin: string, database: Db | null, authentication?: Authentication, productStorageDir = "private-products") {
   const app = express();
   app.disable("x-powered-by");
   app.use(cors({
@@ -31,6 +32,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/products", createCatalogRouter(database));
   app.use("/api/dashboard", createDashboardRouter(authentication));
   app.use("/api/seller-applications", createSellerApplicationsRouter(clientOrigin, database, authentication));
+  app.use("/api/seller/products", createSellerProductsRouter(clientOrigin, database, productStorageDir, authentication));
   app.get("/api/auth/settings", (_request, response) => {
     response.set("Cache-Control", "no-store").json({ googleEnabled: authentication?.googleEnabled ?? false });
   });

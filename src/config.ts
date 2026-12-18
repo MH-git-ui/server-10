@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 export function readConfig(env: NodeJS.ProcessEnv) {
   const portValue = env.PORT?.trim() || "5000";
   const port = Number(portValue);
@@ -32,6 +34,7 @@ export function readConfig(env: NodeJS.ProcessEnv) {
     clientOrigin: clientUrl.origin,
     mongoUri: env.MONGODB_URI?.trim() || null,
     mongoDatabase: env.MONGODB_DB?.trim() || "pixelmart",
+    productStorageDir: resolve(env.PRIVATE_PRODUCT_DIR?.trim() || "private-products"),
     authSecret,
     authTransactions: env.MONGODB_AUTH_TRANSACTIONS === "true",
     google: googleClientId && googleClientSecret ? { clientId: googleClientId, clientSecret: googleClientSecret } : undefined,

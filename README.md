@@ -21,6 +21,7 @@ The API listens on `http://127.0.0.1:5000` by default. Use `pnpm build` to compi
 | `CLIENT_ORIGIN` | Exact origin of the client allowed by browser CORS | `http://localhost:3000` |
 | `MONGODB_URI` | MongoDB connection string. Add credentials in `.env` or the hosting platform’s environment. | Unset |
 | `MONGODB_DB` | Application database name | `pixelmart` |
+| `PRIVATE_PRODUCT_DIR` | Private digital product file storage directory | `private-products` |
 | `BETTER_AUTH_SECRET` | Random persistent signing secret for Better Auth | Unset |
 | `MONGODB_AUTH_TRANSACTIONS` | Set to `true` for a replica set or sharded deployment | `false` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth credentials. Set both to enable Google sign-in. | Unset |
@@ -60,6 +61,12 @@ New protected resource endpoints should use the verified user's ID for ownership
 | `POST /api/seller-applications/:applicantId/decision` | Admin; review a specific pending application with its `applicationId`, `decision` and rejection `reason` |
 
 Applications are embedded in the Better Auth `user` document. Approval sets the application status and changes the account role to `seller` atomically. Rejection preserves the Buyer role and stores the reason. A rejected applicant can submit a revised application with a new ID. Duplicate submissions and decisions against a stale application return `409`. New seller application data comes from validated application fields and the verified session.
+
+### Seller product submission
+
+`GET /api/seller/products/options` returns active MongoDB categories, permitted file extensions, and the 10 MB upload limit. `POST /api/seller/products` accepts one `productFile` multipart attachment along with store product details and a `submissionKey` UUID used for retry protection. The server derives the seller from their verified account and approved store application, validates the category, prices, URLs, tags, file extension and file signature, and creates a `pending` product. Only approved products are returned by the public catalog.
+
+The digital file is stored using a random storage key in the private server directory, and the product record stores that key and the original file name. The public API excludes both. The default directory is ignored by Git and is outside the public client directory. For deployment, configure `PRIVATE_PRODUCT_DIR` to a persistent private volume accessible to the API server. The upload endpoint accepts ZIP, FIG, PDF, EPUB, PNG, JPEG, SVG, PSD, and PPTX files up to 10 MB. Product files are never extracted or executed by the upload handler.
 
 To provision an Admin for development or initial deployment, register an account you control and run the following command from the trusted server environment with database access. The role assignment is made directly by the server operator.
 
