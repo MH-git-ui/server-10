@@ -37,6 +37,25 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 
 Better Auth runs on `/api/auth` and uses its MongoDB adapter for users, linked credentials, and sessions. Set `CLIENT_ORIGIN` to the actual browser-facing client origin. The Next.js client forwards its same-origin auth requests to Express, which handles password hashing and session cookies. Every public registration starts with the `buyer` role. Use the original sign-in method for an existing email.
 
+### Protected dashboard API
+
+| Endpoint | Required role |
+| --- | --- |
+| `GET /api/dashboard/session` | Any active authenticated user |
+| `GET /api/dashboard/buyer` | Buyer |
+| `GET /api/dashboard/seller` | Seller |
+| `GET /api/dashboard/admin` | Admin |
+
+These endpoints use Better Auth to verify the session against MongoDB on each request. The reusable `verifyToken` middleware sets `response.locals.user` from the verified session, and `verifyBuyer`, `verifySeller`, and `verifyAdmin` enforce the specific role. Missing, invalid, or expired sessions return `401`. Wrong roles or blocked accounts return `403`. Authentication outages return `503`. Session identity, role, and account status come from the server. Newly registered accounts have the `buyer` role and `active` status, including Google registrations. Existing users without an account status are considered active. Changes to account roles and status take effect on the next protected request.
+
+New protected resource endpoints should use the verified user's ID for ownership checks and the corresponding role middleware. The current dashboard endpoints return only the verified user's profile information.
+
+To provision an Admin for development or initial deployment, register an account you control and run the following command from the trusted server environment with database access. The role assignment is made directly by the server operator.
+
+```powershell
+pnpm grant-admin your-account@example.com
+```
+
 For Google sign-in, register `${CLIENT_ORIGIN}/api/auth/callback/google` as the authorized redirect URI in Google Cloud. For local development this is `http://localhost:3000/api/auth/callback/google`.
 
 ## Health endpoints

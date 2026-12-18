@@ -3,7 +3,9 @@ import express from "express";
 import type { ErrorRequestHandler } from "express";
 import type { Db } from "mongodb";
 import type { Authentication } from "./auth.ts";
+import { isActiveAccount } from "./authorization.ts";
 import { createCatalogRouter } from "./routes/catalog.ts";
+import { createDashboardRouter } from "./routes/dashboard.ts";
 import { createHealthRouter } from "./routes/health.ts";
 
 const handleError: ErrorRequestHandler = (error, _request, response, next) => {
@@ -26,14 +28,28 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
 
   app.use(createHealthRouter(database));
   app.use("/api/products", createCatalogRouter(database));
+  app.use("/api/dashboard", createDashboardRouter(authentication));
   app.get("/api/auth/settings", (_request, response) => {
     response.set("Cache-Control", "no-store").json({ googleEnabled: authentication?.googleEnabled ?? false });
   });
-  app.all("/api/auth/*splat", (request, response) => {
+  app.all("/api/auth/*splat", async (request, response) => {
     response.set("Cache-Control", "no-store");
     if (!authentication) {
       response.status(503).json({ message: "Authentication is temporarily unavailable." });
       return;
+    }
+
+    if (request.headers.cookie && request.path !== "/api/auth/sign-out") {
+      try {
+        const session = await authentication.getSession(request.headers);
+        if (session?.user && !isActiveAccount(session.user.accountStatus)) {
+          response.status(403).json({ code: "ACCOUNT_BLOCKED", message: "Your account is blocked." });
+          return;
+        }
+      } catch {
+        response.status(503).json({ message: "Authentication is temporarily unavailable." });
+        return;
+      }
     }
 
     request.headers["x-pixelmart-client-ip"] = request.socket.remoteAddress ?? "";

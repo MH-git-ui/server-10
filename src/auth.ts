@@ -1,8 +1,10 @@
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { toNodeHandler } from "better-auth/node";
+import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
+import type { IncomingHttpHeaders } from "node:http";
 import type { Db, MongoClient } from "mongodb";
+import { isActiveAccount } from "./authorization.ts";
 import type { readConfig } from "./config.ts";
 
 type AuthConfig = Pick<ReturnType<typeof readConfig>, "clientOrigin" | "google"> & { secret: string };
@@ -19,6 +21,7 @@ export function createAuthentication(database: Db, config: AuthConfig, transacti
       ipAddress: { ipAddressHeaders: ["x-pixelmart-client-ip"] },
     },
     emailAndPassword: { enabled: true, minPasswordLength: 6, maxPasswordLength: 128 },
+    session: { cookieCache: { enabled: false } },
     user: {
       additionalFields: {
         role: {
@@ -26,6 +29,26 @@ export function createAuthentication(database: Db, config: AuthConfig, transacti
           defaultValue: "buyer",
           input: false,
           required: false,
+        },
+        accountStatus: {
+          type: ["active", "blocked"],
+          defaultValue: "active",
+          input: false,
+          required: false,
+        },
+      },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session, context) => {
+            if (!context) throw new APIError("INTERNAL_SERVER_ERROR", { message: "Unable to verify the account." });
+            const user = await context.context.internalAdapter.findUserById(session.userId);
+            const status = user && "accountStatus" in user ? user.accountStatus : undefined;
+            if (!user || !isActiveAccount(status)) {
+              throw new APIError("FORBIDDEN", { code: "ACCOUNT_BLOCKED", message: "Your account is blocked." });
+            }
+          },
         },
       },
     },
@@ -54,7 +77,14 @@ export function createAuthentication(database: Db, config: AuthConfig, transacti
     },
   });
 
-  return { handler: toNodeHandler(auth), googleEnabled: Boolean(config.google) };
+  return {
+    handler: toNodeHandler(auth),
+    googleEnabled: Boolean(config.google),
+    getSession: (headers: IncomingHttpHeaders) => auth.api.getSession({
+      headers: fromNodeHeaders(headers),
+      query: { disableCookieCache: true, disableRefresh: true },
+    }),
+  };
 }
 
 export type Authentication = ReturnType<typeof createAuthentication>;
