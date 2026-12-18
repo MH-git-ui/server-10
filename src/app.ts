@@ -11,6 +11,9 @@ import { createSellerApplicationsRouter } from "./routes/seller-applications.ts"
 import { createSellerProductsRouter } from "./routes/seller-products.ts";
 import { createAdminProductsRouter } from "./routes/admin-products.ts";
 import { createBuyerCheckoutRouter } from "./routes/buyer-checkout.ts";
+import { createStripePayments } from "./payments/stripe-payments.ts";
+import type { StripeGateway } from "./payments/stripe-payments.ts";
+import { createStripeWebhookRouter } from "./routes/stripe-webhook.ts";
 
 const handleError: ErrorRequestHandler = (error, _request, response, next) => {
   if (response.headersSent) {
@@ -22,7 +25,7 @@ const handleError: ErrorRequestHandler = (error, _request, response, next) => {
   response.status(500).json({ error: "Internal server error" });
 };
 
-export function createApp(clientOrigin: string, database: Db | null, authentication?: Authentication, productStorageDir = "private-products", currency = "USD") {
+export function createApp(clientOrigin: string, database: Db | null, authentication?: Authentication, productStorageDir = "private-products", currency = "USD", gateway?: StripeGateway) {
   const app = express();
   app.disable("x-powered-by");
   app.use(cors({
@@ -36,7 +39,9 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/seller-applications", createSellerApplicationsRouter(clientOrigin, database, authentication));
   app.use("/api/seller/products", createSellerProductsRouter(clientOrigin, database, productStorageDir, authentication));
   app.use("/api/admin/products", createAdminProductsRouter(clientOrigin, database, authentication));
-  app.use("/api/buyer", createBuyerCheckoutRouter(clientOrigin, database, currency, authentication));
+  const payments = database && gateway ? createStripePayments(database, gateway, clientOrigin) : undefined;
+  app.use("/api/payments", createStripeWebhookRouter(payments));
+  app.use("/api/buyer", createBuyerCheckoutRouter(clientOrigin, database, currency, authentication, payments));
   app.get("/api/auth/settings", (_request, response) => {
     response.set("Cache-Control", "no-store").json({ googleEnabled: authentication?.googleEnabled ?? false });
   });

@@ -24,6 +24,7 @@ export interface Product {
   averageRating?: number;
   ratingCount?: number;
   totalSales?: number;
+  appliedSaleOrderIds?: string[];
   status: ProductStatus;
   revision?: number;
   rejectionReason?: string;

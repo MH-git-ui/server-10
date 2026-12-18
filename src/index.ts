@@ -2,6 +2,7 @@ import { createApp } from "./app.ts";
 import { createAuthentication } from "./auth.ts";
 import { readConfig } from "./config.ts";
 import { createMongoClient } from "./database.ts";
+import Stripe from "stripe";
 
 const config = readConfig(process.env);
 const mongoClient = createMongoClient(config.mongoUri);
@@ -11,7 +12,11 @@ const authentication = database && config.authSecret ? createAuthentication(data
   google: config.google,
   secret: config.authSecret,
 }, config.authTransactions ? mongoClient ?? undefined : undefined) : undefined;
-const app = createApp(config.clientOrigin, database, authentication, config.productStorageDir, config.currency);
+const gateway = config.stripe ? {
+  stripe: new Stripe(config.stripe.secretKey, { maxNetworkRetries: 1, timeout: 10_000 }),
+  webhookSecret: config.stripe.webhookSecret,
+} : undefined;
+const app = createApp(config.clientOrigin, database, authentication, config.productStorageDir, config.currency, gateway);
 
 const server = app.listen(config.port, config.host, () => {
   console.info(`PixelMart API listening on ${config.host}:${config.port}`);

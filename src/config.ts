@@ -29,6 +29,8 @@ export function readConfig(env: NodeJS.ProcessEnv) {
   const googleClientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
   const currency = env.PIXELMART_CURRENCY?.trim().toUpperCase() || "USD";
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("PIXELMART_CURRENCY must be a three-letter currency code.");
+  const stripeSecretKey = env.STRIPE_SECRET_KEY?.trim();
+  const stripeWebhookSecret = env.STRIPE_WEBHOOK_SECRET?.trim();
 
   return {
     host: env.HOST?.trim() || "127.0.0.1",
@@ -38,6 +40,7 @@ export function readConfig(env: NodeJS.ProcessEnv) {
     mongoDatabase: env.MONGODB_DB?.trim() || "pixelmart",
     productStorageDir: resolve(env.PRIVATE_PRODUCT_DIR?.trim() || "private-products"),
     currency,
+    stripe: stripeSecretKey && stripeWebhookSecret ? { secretKey: stripeSecretKey, webhookSecret: stripeWebhookSecret } : undefined,
     authSecret,
     authTransactions: env.MONGODB_AUTH_TRANSACTIONS === "true",
     google: googleClientId && googleClientSecret ? { clientId: googleClientId, clientSecret: googleClientSecret } : undefined,

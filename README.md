@@ -112,6 +112,20 @@ GET /api/products?q=dashboard&category=ui-kits&maxPrice=25&sort=price-asc&page=1
 
 The API reads the `products` collection. Product records use MongoDB ObjectIds, a lowercase `status` (`pending`, `approved`, `rejected`, or `archived`), and BSON dates for `createdAt` and `updatedAt`. Price fields returned by the API use integer minor units, so `19.99` is `1999`. A discount of `0` represents a free promotion. Unrated products use an average rating of `0`. Public responses include the creator’s ID and display name and exclude private product files and storage information.
 
+## Stripe Checkout
+
+Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in the server's private `.env` file. For local development, use a Stripe sandbox secret key and run the Stripe CLI to forward events to the Express server.
+
+```powershell
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to http://127.0.0.1:5000/api/payments/stripe/webhook
+```
+
+Copy the signing secret printed by the CLI into `STRIPE_WEBHOOK_SECRET` and restart the server. For a deployed API, register its public HTTPS `/api/payments/stripe/webhook` endpoint in Stripe and configure that endpoint's signing secret. Use the same two-decimal currency in the client and server `PIXELMART_CURRENCY` settings (USD by default). See the [Stripe Checkout fulfillment guide](https://docs.stripe.com/checkout/fulfillment) and [test payment instructions](https://docs.stripe.com/testing).
+
+Authenticated Buyers start or resume payment using `POST /api/buyer/checkout/orders/:id/pay`. The backend creates a hosted Stripe Checkout session from the saved and revalidated order, and uses an idempotency key and a unique active-payment index to prevent repeated or overlapping checkout sessions. The owner may verify the returned session through `/verify` or cancel an open attempt through `/cancel` under the same order route. The server verifies the session association, amount, currency and status against the order. Signed webhooks also perform verification when the Buyer does not return to the site. Successful payments atomically mark the order paid, then apply sales counts and remove purchased items from the Buyer cart with retry-safe updates. Payment references and attempt histories are stored on the order.
+
+The payment gateway is disabled until both Stripe credentials are configured.
+
 ## Packages
 
-The server uses Express, the MongoDB Node.js driver, `cors`, Better Auth, and the Better Auth MongoDB adapter. TypeScript and type definitions are development dependencies.
+The server uses Express, the MongoDB Node.js driver, `cors`, Better Auth, the Better Auth MongoDB adapter, and the official Stripe SDK. TypeScript and type definitions are development dependencies.

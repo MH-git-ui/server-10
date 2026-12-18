@@ -16,7 +16,7 @@ export class CheckoutError extends Error {
 }
 
 type CartAccount = { _id: ObjectId; cartProductIds?: string[] };
-type OrderItem = {
+export type OrderItem = {
   productId: string;
   productRevision: number;
   name: string;
@@ -32,6 +32,18 @@ type OrderItem = {
   fileSizeBytes: number;
 };
 type Totals = { subtotalInMinorUnits: number; discountInMinorUnits: number; totalInMinorUnits: number };
+export type OrderPayment = {
+  gateway: "stripe";
+  attemptId: string;
+  state: "reserved" | "creating" | "open" | "processing" | "paid" | "failed" | "cancelled";
+  amountInMinorUnits: number;
+  currency: string;
+  startedAt: Date;
+  sessionId?: string;
+  paymentIntentId?: string;
+  verifiedAt?: Date;
+  failureReason?: string;
+};
 export type Order = {
   buyer: Pick<VerifiedUser, "id" | "name" | "email">;
   items: OrderItem[];
@@ -41,6 +53,10 @@ export type Order = {
   source: "cart" | "buy-now";
   status: "pending" | "completed" | "cancelled";
   paymentStatus: "pending" | "paid" | "failed" | "cancelled";
+  paymentActive?: boolean;
+  payment?: OrderPayment;
+  paymentHistory?: OrderPayment[];
+  fulfilledAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -136,7 +152,18 @@ function publicOrder(order: Order & { _id: ObjectId }) {
   return {
     id: order._id.toHexString(), items: order.items.map(publicItem), totals: order.totals, currency: order.currency,
     status: order.status, paymentStatus: order.paymentStatus, createdAt: order.createdAt, source: order.source,
+    paymentActive: Boolean(order.paymentActive),
+    paymentAttemptId: order.payment?.attemptId ?? null,
+    paymentState: order.payment?.state ?? null,
+    paymentGateway: order.payment?.gateway ?? null,
+    transactionId: order.paymentStatus === "paid" ? (order.payment?.paymentIntentId ?? order.payment?.sessionId ?? null) : null,
+    paymentVerifiedAt: order.payment?.verifiedAt ?? null,
   };
+}
+
+export async function validateOrderForPayment(database: Db, order: Order) {
+  const quote = await buildQuote(database, order.buyer.id, order.items.map((item) => item.productId), order.currency, order.source);
+  if (!quote.quote || quote.quote !== order.quote) throw new CheckoutError("Products or prices have changed. Review your checkout again.", 409);
 }
 
 export async function prepareOrder(database: Db, buyer: VerifiedUser, currency: string, expectedQuote: unknown, productId?: string) {
