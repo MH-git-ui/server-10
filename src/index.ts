@@ -11,7 +11,7 @@ const authentication = database && config.authSecret ? createAuthentication(data
   google: config.google,
   secret: config.authSecret,
 }, config.authTransactions ? mongoClient ?? undefined : undefined) : undefined;
-const app = createApp(config.clientOrigin, database, authentication, config.productStorageDir);
+const app = createApp(config.clientOrigin, database, authentication, config.productStorageDir, config.currency);
 
 const server = app.listen(config.port, config.host, () => {
   console.info(`PixelMart API listening on ${config.host}:${config.port}`);

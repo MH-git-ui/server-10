@@ -10,6 +10,7 @@ import { createHealthRouter } from "./routes/health.ts";
 import { createSellerApplicationsRouter } from "./routes/seller-applications.ts";
 import { createSellerProductsRouter } from "./routes/seller-products.ts";
 import { createAdminProductsRouter } from "./routes/admin-products.ts";
+import { createBuyerCheckoutRouter } from "./routes/buyer-checkout.ts";
 
 const handleError: ErrorRequestHandler = (error, _request, response, next) => {
   if (response.headersSent) {
@@ -21,7 +22,7 @@ const handleError: ErrorRequestHandler = (error, _request, response, next) => {
   response.status(500).json({ error: "Internal server error" });
 };
 
-export function createApp(clientOrigin: string, database: Db | null, authentication?: Authentication, productStorageDir = "private-products") {
+export function createApp(clientOrigin: string, database: Db | null, authentication?: Authentication, productStorageDir = "private-products", currency = "USD") {
   const app = express();
   app.disable("x-powered-by");
   app.use(cors({
@@ -35,6 +36,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/seller-applications", createSellerApplicationsRouter(clientOrigin, database, authentication));
   app.use("/api/seller/products", createSellerProductsRouter(clientOrigin, database, productStorageDir, authentication));
   app.use("/api/admin/products", createAdminProductsRouter(clientOrigin, database, authentication));
+  app.use("/api/buyer", createBuyerCheckoutRouter(clientOrigin, database, currency, authentication));
   app.get("/api/auth/settings", (_request, response) => {
     response.set("Cache-Control", "no-store").json({ googleEnabled: authentication?.googleEnabled ?? false });
   });
