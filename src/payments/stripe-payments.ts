@@ -162,7 +162,6 @@ export function createStripePayments(database: Db, gateway: StripeGateway, clien
         client_reference_id: id,
         customer_email: order.buyer.email,
         customer_creation: "always",
-        payment_method_collection: "if_required",
         adaptive_pricing: { enabled: false },
         line_items: order.items.map((item) => ({
           quantity: item.quantity,
