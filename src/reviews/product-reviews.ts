@@ -39,8 +39,9 @@ function ownReview(review: ProductReview) {
 }
 
 type ReviewProduct = { productId: string; name: string; thumbnailUrl: string; listed: boolean };
+const reviewProductIdentity = { _id: 0, productId: { $toString: "$_id" }, name: 1, thumbnailUrl: 1 };
 const reviewProductProjection = {
-  _id: 0, productId: { $toString: "$_id" }, name: 1, thumbnailUrl: 1,
+  ...reviewProductIdentity,
   listed: { $and: [{ $eq: ["$status", "approved"] }, { $eq: [{ $type: "$deletedAt" }, "missing"] }] },
 };
 
@@ -79,6 +80,39 @@ export async function listBuyerReviews(database: Db, buyerId: string, page: numb
     { $limit: pageSize + 1 },
   ], { maxTimeMS: 3_000 }).toArray();
   return { reviews: rows.slice(0, pageSize).map(({ review, ...product }) => ({ ...product, review: ownReview(review) })), page, hasNext: rows.length > pageSize };
+}
+
+export function readSellerReviewFilters(query: Record<string, unknown>) {
+  const productId = query.product === undefined || query.product === "" ? undefined : readReviewProductId(query.product);
+  const value = query.rating;
+  if (value !== undefined && value !== "" && (typeof value !== "string" || !/^[1-5]$/.test(value))) {
+    throw new ReviewError("Rating must be a whole number between 1 and 5.");
+  }
+  return { productId, rating: value ? Number(value) : undefined };
+}
+
+export async function listSellerReviews(database: Db, sellerId: string, page: number, filters: ReturnType<typeof readSellerReviewFilters>) {
+  const products = database.collection<Product>("products");
+  const ownedProducts: Filter<Product> = { "seller.id": sellerId, deletedAt: { $exists: false } };
+  const [options, result] = await Promise.all([
+    products.find(ownedProducts, { projection: { name: 1, status: 1 }, maxTimeMS: 3_000 }).sort({ name: 1, _id: 1 }).toArray(),
+    products.aggregate<{ rows: (Omit<ReviewProduct, "listed"> & { status: Product["status"]; review: ProductReview })[]; count: { total: number }[] }>([
+      { $match: { ...ownedProducts, ...(filters.productId ? { _id: filters.productId } : {}) } },
+      { $project: { ...reviewProductIdentity, status: 1, review: "$reviews" } },
+      { $unwind: "$review" },
+      ...(filters.rating === undefined ? [] : [{ $match: { "review.rating": filters.rating } }]),
+      { $facet: {
+        rows: [{ $sort: { "review.createdAt": -1, productId: 1, "review.id": 1 } }, { $skip: (page - 1) * pageSize }, { $limit: pageSize }],
+        count: [{ $count: "total" }],
+      } },
+    ], { maxTimeMS: 3_000 }).next(),
+  ]);
+  const total = result?.count[0]?.total ?? 0;
+  return {
+    products: options.map((product) => ({ productId: product._id.toHexString(), name: product.name, status: product.status })),
+    reviews: (result?.rows ?? []).map(({ review, ...product }) => ({ ...product, review: publicReview(review) })),
+    page, total, hasNext: page * pageSize < total,
+  };
 }
 
 export async function getBuyerReview(database: Db, buyerId: string, productId: ObjectId) {
