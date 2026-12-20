@@ -9,6 +9,7 @@ import { createDashboardRouter } from "./routes/dashboard.ts";
 import { createHealthRouter } from "./routes/health.ts";
 import { createSellerApplicationsRouter } from "./routes/seller-applications.ts";
 import { createSellerProductsRouter } from "./routes/seller-products.ts";
+import { createSellerReportsRouter } from "./routes/seller-reports.ts";
 import { createAdminProductsRouter } from "./routes/admin-products.ts";
 import { createBuyerCheckoutRouter } from "./routes/buyer-checkout.ts";
 import { createBuyerPurchasesRouter } from "./routes/buyer-purchases.ts";
@@ -40,6 +41,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/dashboard", createDashboardRouter(authentication));
   app.use("/api/seller-applications", createSellerApplicationsRouter(clientOrigin, database, authentication));
   app.use("/api/seller/products", createSellerProductsRouter(clientOrigin, database, productStorageDir, authentication));
+  app.use("/api/seller", createSellerReportsRouter(database, authentication));
   app.use("/api/admin/products", createAdminProductsRouter(clientOrigin, database, authentication));
   const payments = database && gateway ? createStripePayments(database, gateway, clientOrigin) : undefined;
   app.use("/api/payments", createStripeWebhookRouter(payments));
