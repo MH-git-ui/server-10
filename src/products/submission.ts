@@ -3,15 +3,16 @@ import { rm } from "node:fs/promises";
 import { MongoServerError, ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type { Product } from "../catalog/products.ts";
+import { approvedSellerFilter } from "../sellers/applications.ts";
 import { validateProductFile, validateProductFields } from "./validation.ts";
 import { writePrivateProductFile } from "./private-storage.ts";
 
 type SubmittedProduct = Product & { storageKey: string; originalFileName: string };
 
 export async function getApprovedStore(database: Db, userId: string) {
-  const seller = await database.collection("user").findOne({
-    _id: new ObjectId(userId), role: "seller", accountStatus: { $in: ["active", null] }, "sellerApplication.status": "approved",
-  }, { projection: { "sellerApplication.storeName": 1 } });
+  const seller = await database.collection("user").findOne(approvedSellerFilter(new ObjectId(userId)), {
+    projection: { "sellerApplication.storeName": 1 },
+  });
   const name = seller?.sellerApplication?.storeName;
   return typeof name === "string" && name.trim() ? name : undefined;
 }

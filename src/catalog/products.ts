@@ -117,9 +117,11 @@ function catalogMatch(query: CatalogQuery): Filter<Product> {
   return match;
 }
 
-export async function listProducts(products: Collection<Product>, query: CatalogQuery) {
+export async function listProducts(products: Collection<Product>, query: CatalogQuery, sellerId?: string) {
+  const match = catalogMatch(query);
+  if (sellerId) match["seller.id"] = sellerId;
   const pipeline: Document[] = [
-    { $match: catalogMatch(query) },
+    { $match: match },
     { $project: cardProjection },
   ];
 

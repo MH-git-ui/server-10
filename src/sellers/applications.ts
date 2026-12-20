@@ -30,6 +30,15 @@ export function applicantsCollection(database: Db) {
   return database.collection<Applicant>("user");
 }
 
+export function approvedSellerFilter(id: ObjectId) {
+  return {
+    _id: id,
+    role: "seller",
+    accountStatus: { $in: ["active", null] },
+    "sellerApplication.status": "approved",
+  };
+}
+
 function publicApplication(application: SellerApplication) {
   const { id, storeName, description, portfolioUrl, status, submittedAt, reviewedAt, rejectionReason } = application;
   return { id, storeName, description, portfolioUrl, status, submittedAt, reviewedAt, rejectionReason };
