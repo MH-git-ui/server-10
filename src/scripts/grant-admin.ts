@@ -13,6 +13,7 @@ try {
   const activeFilter = { email, accountStatus: { $in: ["active", null] } };
   const result = await users.updateOne({ ...activeFilter, role: { $in: ["buyer", "seller"] } }, {
     $set: { role: "admin", updatedAt: new Date() },
+    $inc: { accountStatusRevision: 1 },
   });
 
   if (result.modifiedCount === 1) console.info("Admin access granted to the selected account.");
