@@ -5,6 +5,7 @@ import type { Db } from "mongodb";
 import type { Authentication } from "./auth.ts";
 import { isActiveAccount } from "./authorization.ts";
 import { createCatalogRouter } from "./routes/catalog.ts";
+import { createRecommendationsRouter } from "./routes/recommendations.ts";
 import { createDashboardRouter } from "./routes/dashboard.ts";
 import { createHealthRouter } from "./routes/health.ts";
 import { createSellerApplicationsRouter } from "./routes/seller-applications.ts";
@@ -43,6 +44,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
 
   app.use(createHealthRouter(database));
   app.use("/api/products", createCatalogRouter(database));
+  app.use("/api/recommendations", createRecommendationsRouter(clientOrigin, database, currency));
   app.use("/api/dashboard", createDashboardRouter(authentication));
   app.use("/api/seller-applications", createSellerApplicationsRouter(clientOrigin, database, authentication));
   app.use("/api/seller/products", createSellerProductsRouter(clientOrigin, database, productStorageDir, authentication));

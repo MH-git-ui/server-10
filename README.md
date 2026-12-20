@@ -25,6 +25,8 @@ The API listens on `http://127.0.0.1:5000` by default. Use `pnpm build` to compi
 | `BETTER_AUTH_SECRET` | Random persistent signing secret for Better Auth | Unset |
 | `MONGODB_AUTH_TRANSACTIONS` | Set to `true` for a replica set or sharded deployment | `false` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth credentials. Set both to enable Google sign-in. | Unset |
+| `GEMINI_API_KEY` | Server-side Google AI Studio API key for product recommendations | Unset |
+| `GEMINI_MODEL` | Gemini model used for recommendations | `gemini-3.5-flash-lite` |
 
 You can use a local MongoDB instance with the example connection string or put your MongoDB Atlas connection string in `.env`. Git ignores `.env`.
 
