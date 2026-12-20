@@ -148,9 +148,11 @@ export async function removeCartItem(database: Db, buyerId: string, productId: s
   if (!result.matchedCount) throw new CheckoutError("Buyer access is required.", 403);
 }
 
-function publicOrder(order: Order & { _id: ObjectId }) {
+export function publicOrder(order: Order & { _id: ObjectId }) {
   return {
-    id: order._id.toHexString(), items: order.items.map(publicItem), totals: order.totals, currency: order.currency,
+    id: order._id.toHexString(),
+    items: order.items.map((item) => ({ ...publicItem(item), fileType: item.fileType, fileSizeBytes: item.fileSizeBytes })),
+    totals: order.totals, currency: order.currency,
     status: order.status, paymentStatus: order.paymentStatus, createdAt: order.createdAt, source: order.source,
     paymentActive: Boolean(order.paymentActive),
     paymentAttemptId: order.payment?.attemptId ?? null,
