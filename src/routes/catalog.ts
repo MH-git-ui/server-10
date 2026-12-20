@@ -5,10 +5,15 @@ import type { Db } from "mongodb";
 import { getProduct, listProducts } from "../catalog/products.ts";
 import type { Product } from "../catalog/products.ts";
 import { CatalogQueryError, parseCatalogQuery } from "../catalog/query.ts";
+import { listProductReviews, readReviewProductId, readReviewsPage, ReviewError } from "../reviews/product-reviews.ts";
 
 const unavailable = { error: "Product catalog is temporarily unavailable" };
 
 const handleCatalogError: ErrorRequestHandler = (error, _request, response, next) => {
+  if (error instanceof ReviewError) {
+    response.status(error.status).json({ error: error.message });
+    return;
+  }
   if (error instanceof CatalogQueryError) {
     response.status(400).json({ error: error.message });
     return;
@@ -38,6 +43,11 @@ export function createCatalogRouter(database: Db | null) {
     }
 
     response.json(await listProducts(products, query));
+  });
+
+  router.get("/:id/reviews", async (request, response) => {
+    if (!database) { response.status(503).json(unavailable); return; }
+    response.json(await listProductReviews(database, readReviewProductId(request.params.id), readReviewsPage(request.query.page)));
   });
 
   router.get("/:id", async (request, response) => {

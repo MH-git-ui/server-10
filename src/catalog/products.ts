@@ -4,6 +4,17 @@ import type { CatalogQuery, CatalogSort } from "./query.ts";
 export const productStatuses = ["pending", "approved", "rejected", "archived"] as const;
 export type ProductStatus = (typeof productStatuses)[number];
 
+export type ProductReview = {
+  id: string;
+  buyerId: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+  revision: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 export interface Product {
   name: string;
   category: string;
@@ -23,6 +34,7 @@ export interface Product {
   software?: string[];
   averageRating?: number;
   ratingCount?: number;
+  reviews?: ProductReview[];
   totalSales?: number;
   appliedSaleOrderIds?: string[];
   status: ProductStatus;
@@ -35,6 +47,8 @@ export interface Product {
   createdAt: Date;
   updatedAt?: Date;
 }
+
+export const publicProductFilter = { status: "approved", deletedAt: { $exists: false } } satisfies Filter<Product>;
 
 export type ProductCard = Pick<Product, "name" | "category" | "shortDescription" | "thumbnailUrl" | "priceInMinorUnits" | "seller" | "fileType" | "createdAt"> & {
   id: string;
@@ -89,7 +103,7 @@ const sortOrders: Record<CatalogSort, Sort> = {
 const searchableFields = ["name", "description", "shortDescription", "tags", "seller.displayName", "software", "category", "fileType"];
 
 function catalogMatch(query: CatalogQuery): Filter<Product> {
-  const match: Filter<Product> = { status: "approved", deletedAt: { $exists: false } };
+  const match: Filter<Product> = { ...publicProductFilter };
   if (query.category) match.category = query.category;
   if (query.fileType) match.fileType = query.fileType;
   if (query.minRating > 0) match.averageRating = { $gte: query.minRating };
@@ -141,7 +155,7 @@ export async function listProducts(products: Collection<Product>, query: Catalog
 
 export function getProduct(products: Collection<Product>, id: ObjectId) {
   return products.aggregate<ProductDetail>([
-    { $match: { _id: id, status: "approved", deletedAt: { $exists: false } } },
+    { $match: { _id: id, ...publicProductFilter } },
     { $project: {
       ...detailProjection,
       _id: 0,
