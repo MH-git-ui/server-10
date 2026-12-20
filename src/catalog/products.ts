@@ -15,6 +15,10 @@ export type ProductReview = {
   updatedAt: Date;
 };
 
+type RemovedProductReview = ProductReview & {
+  removal: { reason: string; removedAt: Date; removedBy: string };
+};
+
 export interface Product {
   name: string;
   category: string;
@@ -35,6 +39,7 @@ export interface Product {
   averageRating?: number;
   ratingCount?: number;
   reviews?: ProductReview[];
+  removedReviews?: RemovedProductReview[];
   totalSales?: number;
   appliedSaleOrderIds?: string[];
   status: ProductStatus;

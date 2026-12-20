@@ -139,9 +139,13 @@ function readReviewFields(body: Record<string, unknown>) {
   return { rating, comment };
 }
 
-const ratingUpdate = {
+export const ratingUpdate = {
   $set: { ratingCount: { $size: "$reviews" }, averageRating: { $ifNull: [{ $avg: "$reviews.rating" }, 0] } },
 };
+
+export function reviewsWithout(reviewId: string) {
+  return { $filter: { input: "$reviews", as: "review", cond: { $ne: ["$$review.id", reviewId] } } };
+}
 
 export async function changeBuyerReview(database: Db, buyer: VerifiedUser, productId: ObjectId, action: ReviewAction, body: Record<string, unknown>) {
   const products = database.collection<Product>("products");
@@ -165,7 +169,7 @@ export async function changeBuyerReview(database: Db, buyer: VerifiedUser, produ
     if (body.id !== review.id || body.revision !== review.revision) throw new ReviewError("Your review has changed. Reload it and try again.", 409);
     filter.reviews = { $elemMatch: { id: review.id, buyerId: buyer.id, revision: review.revision } };
     if (action === "delete") {
-      nextReviews = { $filter: { input: "$reviews", as: "review", cond: { $ne: ["$$review.id", review.id] } } };
+      nextReviews = reviewsWithout(review.id);
     } else {
       filter["seller.id"] = { $ne: buyer.id };
       const changes = { ...readReviewFields(body), revision: review.revision + 1, updatedAt: new Date() };

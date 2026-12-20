@@ -15,6 +15,7 @@ import { createAdminProductsRouter } from "./routes/admin-products.ts";
 import { createAdminUsersRouter } from "./routes/admin-users.ts";
 import { createAdminOrdersRouter } from "./routes/admin-orders.ts";
 import { createAdminPaymentsRouter } from "./routes/admin-payments.ts";
+import { createAdminReviewsRouter } from "./routes/admin-reviews.ts";
 import { createBuyerCheckoutRouter } from "./routes/buyer-checkout.ts";
 import { createBuyerPurchasesRouter } from "./routes/buyer-purchases.ts";
 import { createBuyerReviewsRouter } from "./routes/buyer-reviews.ts";
@@ -52,6 +53,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/admin/users", createAdminUsersRouter(clientOrigin, database, authentication));
   app.use("/api/admin/orders", createAdminOrdersRouter(database, authentication));
   app.use("/api/admin/payments", createAdminPaymentsRouter(database, authentication));
+  app.use("/api/admin/reviews", createAdminReviewsRouter(clientOrigin, database, authentication));
   const payments = database && gateway ? createStripePayments(database, gateway, clientOrigin) : undefined;
   app.use("/api/payments", createStripeWebhookRouter(payments));
   app.use("/api/buyer/purchases", createBuyerPurchasesRouter(database, productStorageDir, authentication));
