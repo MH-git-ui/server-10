@@ -5,6 +5,7 @@ import type { VerifiedUser } from "../authorization.ts";
 import type { Product } from "../catalog/products.ts";
 
 const cartLimit = 50;
+export const orderStatuses = ["pending", "completed", "cancelled"] as const;
 
 export class CheckoutError extends Error {
   readonly status: number;
@@ -51,7 +52,7 @@ export type Order = {
   totals: Totals;
   quote: string;
   source: "cart" | "buy-now";
-  status: "pending" | "completed" | "cancelled";
+  status: (typeof orderStatuses)[number];
   paymentStatus: "pending" | "paid" | "failed" | "cancelled";
   paymentActive?: boolean;
   payment?: OrderPayment;
