@@ -1,12 +1,12 @@
 import { ObjectId } from "mongodb";
 import type { Collection, Filter } from "mongodb";
-import { cardProjection, detailProjection, productStatuses } from "../catalog/products.ts";
-import type { Product, ProductCard, ProductDetail, ProductStatus } from "../catalog/products.ts";
+import { cardProjection, categoryNameStages, detailProjection, productStatuses } from "../catalog/products.ts";
+import type { ManagedCategoryName, Product, ProductCard, ProductDetail, ProductStatus } from "../catalog/products.ts";
 
 export const moderationActions = ["approve", "reject", "archive", "delete"] as const;
 export type ModerationAction = (typeof moderationActions)[number];
 
-type ManagementFields = { status: ProductStatus; revision: number; rejectionReason: string | null; moderatedAt: Date | null };
+type ManagementFields = ManagedCategoryName & { status: ProductStatus; revision: number; rejectionReason: string | null; moderatedAt: Date | null };
 type ManagedCard = ProductCard & ManagementFields;
 type ManagedDetail = ProductDetail & ManagementFields & { hasProductFile: boolean };
 
@@ -52,7 +52,13 @@ export async function listManagedProducts(products: Collection<Product>, query: 
     { $match: match },
     { $project: { ...cardProjection, ...managementProjection } },
     { $facet: {
-      rows: [{ $sort: { createdAt: -1, _id: -1 } }, { $skip: (query.page - 1) * pageSize }, { $limit: pageSize }, { $unset: "_id" }],
+      rows: [
+        { $sort: { createdAt: -1, _id: -1 } },
+        { $skip: (query.page - 1) * pageSize },
+        { $limit: pageSize },
+        { $unset: "_id" },
+        ...categoryNameStages,
+      ],
       count: [{ $count: "total" }],
     } },
   ], { maxTimeMS: 3_000 }).next();
@@ -65,6 +71,7 @@ export function getManagedProduct(products: Collection<Product>, id: ObjectId, s
   return products.aggregate<ManagedDetail>([
     { $match: { _id: id, ...managementFilter(sellerId) } },
     { $project: { ...detailProjection, ...managementProjection, hasProductFile: { $ne: [{ $ifNull: ["$storageKey", ""] }, ""] }, _id: 0 } },
+    ...categoryNameStages,
   ], { maxTimeMS: 3_000 }).next();
 }
 
