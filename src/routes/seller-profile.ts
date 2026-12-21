@@ -5,7 +5,6 @@ import type { Db } from "mongodb";
 import type { Authentication } from "../auth.ts";
 import { verifySeller, verifyToken } from "../authorization.ts";
 import { listProducts } from "../catalog/products.ts";
-import type { Product } from "../catalog/products.ts";
 import { CatalogQueryError, parseCatalogQuery } from "../catalog/query.ts";
 import { getPublicStore, getSellerProfile, SellerProfileError, updateSellerProfile } from "../sellers/profile.ts";
 
@@ -67,7 +66,7 @@ export function createPublicStoreRouter(database: Db | null) {
     const query = parseCatalogQuery({ page: request.query.page });
     const store = await getPublicStore(database, new ObjectId(request.params.sellerId));
     if (!store) { response.status(404).json({ error: "Store not found." }); return; }
-    const listings = await listProducts(database.collection<Product>("products"), query, store.id);
+    const listings = await listProducts(database, query, store.id);
     response.json({ store, ...listings });
   });
 

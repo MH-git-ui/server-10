@@ -72,10 +72,10 @@ export function createSellerProductsRouter(clientOrigin: string, database: Db | 
   });
 
   router.get("/", async (request, response) => {
-    if (!products || !database) { response.status(503).json(unavailable); return; }
+    if (!database) { response.status(503).json(unavailable); return; }
     const user: VerifiedUser = response.locals.user;
     if (!await getApprovedStore(database, user.id)) { response.status(403).json({ error: "An approved seller application is required." }); return; }
-    response.json(await listManagedProducts(products, readManagementQuery(request.query), user.id));
+    response.json(await listManagedProducts(database, readManagementQuery(request.query), user.id));
   });
 
   router.get("/:id", async (request, response) => {

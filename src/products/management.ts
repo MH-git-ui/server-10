@@ -1,6 +1,6 @@
 import { ObjectId } from "mongodb";
-import type { Collection, Filter } from "mongodb";
-import { cardProjection, categoryNameStages, detailProjection, productStatuses } from "../catalog/products.ts";
+import type { Collection, Db, Filter } from "mongodb";
+import { cardProjection, categoryNameStages, detailProjection, productKeywordFilters, productStatuses } from "../catalog/products.ts";
 import type { ManagedCategoryName, Product, ProductCard, ProductDetail, ProductStatus } from "../catalog/products.ts";
 
 export const moderationActions = ["approve", "reject", "archive", "delete"] as const;
@@ -38,13 +38,12 @@ function managementFilter(sellerId?: string): Filter<Product> {
   return { deletedAt: { $exists: false }, ...(sellerId ? { "seller.id": sellerId } : {}) };
 }
 
-export async function listManagedProducts(products: Collection<Product>, query: ManagementQuery, sellerId?: string) {
+export async function listManagedProducts(database: Db, query: ManagementQuery, sellerId?: string) {
+  const products = database.collection<Product>("products");
   const match = managementFilter(sellerId);
   if (query.status !== "all") match.status = query.status;
   if (query.keyword) {
-    const escaped = query.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const pattern = new RegExp(escaped, "i");
-    match.$or = [{ name: pattern }, { "seller.displayName": pattern }, { category: pattern }];
+    match.$or = await productKeywordFilters(database, query.keyword, ["name", "seller.displayName", "category"]);
   }
 
   const pageSize = 12;

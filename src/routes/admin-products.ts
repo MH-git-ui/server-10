@@ -36,8 +36,8 @@ export function createAdminProductsRouter(clientOrigin: string, database: Db | n
   router.use(verifyToken(authentication), verifyAdmin);
 
   router.get("/", async (request, response) => {
-    if (!products) { response.status(503).json(unavailable); return; }
-    response.json(await listManagedProducts(products, readManagementQuery(request.query)));
+    if (!database) { response.status(503).json(unavailable); return; }
+    response.json(await listManagedProducts(database, readManagementQuery(request.query)));
   });
 
   router.get("/:id", async (request, response) => {

@@ -53,6 +53,13 @@ function duplicateCategory(error: unknown): never {
   throw error;
 }
 
+export async function findCategorySlugsByName(database: Db, pattern: RegExp) {
+  const records = await database.collection<Category>("categories")
+    .find({ name: pattern }, { projection: { _id: 1 }, maxTimeMS: 3_000 })
+    .toArray();
+  return records.map(({ _id }) => _id);
+}
+
 export function createProductCategories(database: Db) {
   const categories = database.collection<Category>("categories");
 

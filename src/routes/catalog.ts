@@ -40,12 +40,12 @@ export function createCatalogRouter(database: Db | null) {
 
   router.get("/", async (request, response) => {
     const query = parseCatalogQuery(request.query);
-    if (!products) {
+    if (!database) {
       response.status(503).json(unavailable);
       return;
     }
 
-    response.json(await listProducts(products, query));
+    response.json(await listProducts(database, query));
   });
 
   router.get("/categories", async (_request, response) => {

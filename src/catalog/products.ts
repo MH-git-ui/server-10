@@ -1,4 +1,5 @@
-import type { Collection, Document, Filter, ObjectId, Sort } from "mongodb";
+import type { Collection, Db, Document, Filter, ObjectId, Sort } from "mongodb";
+import { findCategorySlugsByName } from "../products/categories.ts";
 import type { CatalogQuery, CatalogSort } from "./query.ts";
 
 export const productStatuses = ["pending", "approved", "rejected", "archived"] as const;
@@ -121,23 +122,31 @@ const sortOrders: Record<CatalogSort, Sort> = {
 
 const searchableFields = ["name", "description", "shortDescription", "tags", "seller.displayName", "software", "category", "fileType"];
 
-function catalogMatch(query: CatalogQuery): Filter<Product> {
+export async function productKeywordFilters(database: Db, keyword: string, fields: readonly string[]): Promise<Filter<Product>[]> {
+  const literal = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(literal, "i");
+  const matchingCategories = await findCategorySlugsByName(database, pattern);
+  const conditions: Filter<Product>[] = fields.map((field) => ({ [field]: pattern }));
+  if (matchingCategories.length) conditions.push({ category: { $in: matchingCategories } });
+  return conditions;
+}
+
+async function catalogMatch(database: Db, query: CatalogQuery): Promise<Filter<Product>> {
   const match: Filter<Product> = { ...publicProductFilter };
   if (query.category) match.category = query.category;
   if (query.fileType) match.fileType = query.fileType;
   if (query.minRating > 0) match.averageRating = { $gte: query.minRating };
 
   if (query.keyword) {
-    const literal = query.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const pattern = new RegExp(literal, "i");
-    match.$or = searchableFields.map((field) => ({ [field]: pattern }));
+    match.$or = await productKeywordFilters(database, query.keyword, searchableFields);
   }
 
   return match;
 }
 
-export async function listProducts(products: Collection<Product>, query: CatalogQuery, sellerId?: string) {
-  const match = catalogMatch(query);
+export async function listProducts(database: Db, query: CatalogQuery, sellerId?: string) {
+  const products = database.collection<Product>("products");
+  const match = await catalogMatch(database, query);
   if (sellerId) match["seller.id"] = sellerId;
   const pipeline: Document[] = [
     { $match: match },
