@@ -1,10 +1,10 @@
 import express, { Router } from "express";
 import { ObjectId } from "mongodb";
 import type { Db, Document } from "mongodb";
-import { cardProjection, publicProductFilter } from "../catalog/products.ts";
-import type { Product, ProductCard } from "../catalog/products.ts";
+import { cardProjection, categoryNameStages, publicProductFilter } from "../catalog/products.ts";
+import type { ManagedCategoryName, Product, ProductCard } from "../catalog/products.ts";
 
-type Candidate = ProductCard & { tags?: string[]; software?: string[] };
+type Candidate = ProductCard & ManagedCategoryName & { tags?: string[]; software?: string[] };
 const matchFields = ["name", "category", "shortDescription", "tags", "software", "fileType"];
 
 async function shortlist(database: Db, query: string) {
@@ -17,6 +17,7 @@ async function shortlist(database: Db, query: string) {
     { $sort: { totalSales: -1, averageRating: -1, _id: -1 } },
     { $limit: limit },
     { $project: { ...cardProjection, _id: 0, tags: 1, software: 1 } },
+    ...categoryNameStages,
   ], { maxTimeMS: 3_000 }).toArray();
   const relevant = terms.length ? await select({ $or: matchFields.map((field) => ({ [field]: new RegExp(terms.join("|"), "i") })) }, 24) : [];
   const popular = await select({ _id: { $nin: relevant.map(({ id }) => new ObjectId(id)) } }, 30 - relevant.length);

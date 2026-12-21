@@ -71,6 +71,20 @@ export type ProductDetail = ProductCard & Pick<Product, "description" | "fileSiz
   updatedAt: Date | null;
 };
 
+export type ManagedCategoryName = { categoryName: string | null };
+
+export const categoryNameStages: Document[] = [
+  { $lookup: {
+    from: "categories",
+    localField: "category",
+    foreignField: "_id",
+    pipeline: [{ $project: { _id: 0, name: 1 } }],
+    as: "managedCategory",
+  } },
+  { $set: { categoryName: { $ifNull: [{ $first: "$managedCategory.name" }, null] } } },
+  { $unset: "managedCategory" },
+];
+
 export const cardProjection = {
   id: { $toString: "$_id" },
   name: 1,
@@ -144,12 +158,13 @@ export async function listProducts(products: Collection<Product>, query: Catalog
         { $skip: query.offset },
         { $limit: query.pageSize },
         { $unset: "_id" },
+        ...categoryNameStages,
       ],
       count: [{ $count: "total" }],
     },
   });
 
-  const result = await products.aggregate<{ products: ProductCard[]; count: { total: number }[] }>(pipeline, {
+  const result = await products.aggregate<{ products: (ProductCard & ManagedCategoryName)[]; count: { total: number }[] }>(pipeline, {
     maxTimeMS: 3_000,
   }).next();
   const total = result?.count[0]?.total ?? 0;
@@ -161,11 +176,12 @@ export async function listProducts(products: Collection<Product>, query: Catalog
 }
 
 export function getProduct(products: Collection<Product>, id: ObjectId) {
-  return products.aggregate<ProductDetail>([
+  return products.aggregate<ProductDetail & ManagedCategoryName>([
     { $match: { _id: id, ...publicProductFilter } },
     { $project: {
       ...detailProjection,
       _id: 0,
     } },
+    ...categoryNameStages,
   ], { maxTimeMS: 3_000 }).next();
 }
