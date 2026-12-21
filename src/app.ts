@@ -13,6 +13,7 @@ import { createSellerProductsRouter } from "./routes/seller-products.ts";
 import { createSellerReportsRouter } from "./routes/seller-reports.ts";
 import { createPublicStoreRouter, createSellerProfileRouter } from "./routes/seller-profile.ts";
 import { createAdminProductsRouter } from "./routes/admin-products.ts";
+import { createAdminOverviewRouter } from "./routes/admin-overview.ts";
 import { createAdminUsersRouter } from "./routes/admin-users.ts";
 import { createAdminOrdersRouter } from "./routes/admin-orders.ts";
 import { createAdminPaymentsRouter } from "./routes/admin-payments.ts";
@@ -51,6 +52,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/seller/profile", createSellerProfileRouter(clientOrigin, database, authentication));
   app.use("/api/seller", createSellerReportsRouter(database, authentication));
   app.use("/api/stores", createPublicStoreRouter(database));
+  app.use("/api/admin/overview", createAdminOverviewRouter(database, authentication));
   app.use("/api/admin/products", createAdminProductsRouter(clientOrigin, database, authentication));
   app.use("/api/admin/users", createAdminUsersRouter(clientOrigin, database, authentication));
   app.use("/api/admin/orders", createAdminOrdersRouter(database, authentication));
