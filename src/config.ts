@@ -1,5 +1,13 @@
 import { resolve } from "node:path";
 
+function readProductStorage(value: string | undefined): "disk" | "mongodb" {
+  const storage = value?.trim() || "disk";
+  if (storage !== "disk" && storage !== "mongodb") {
+    throw new Error("PRIVATE_PRODUCT_STORAGE must be disk or mongodb.");
+  }
+  return storage;
+}
+
 export function readConfig(env: NodeJS.ProcessEnv) {
   const portValue = env.PORT?.trim() || "5000";
   const port = Number(portValue);
@@ -39,6 +47,7 @@ export function readConfig(env: NodeJS.ProcessEnv) {
     mongoUri: env.MONGODB_URI?.trim() || null,
     mongoDatabase: env.MONGODB_DB?.trim() || "pixelmart",
     productStorageDir: resolve(env.PRIVATE_PRODUCT_DIR?.trim() || "private-products"),
+    productStorage: readProductStorage(env.PRIVATE_PRODUCT_STORAGE),
     currency,
     stripe: stripeSecretKey && stripeWebhookSecret ? { secretKey: stripeSecretKey, webhookSecret: stripeWebhookSecret } : undefined,
     authSecret,

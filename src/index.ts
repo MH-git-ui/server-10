@@ -16,7 +16,7 @@ const gateway = config.stripe ? {
   stripe: new Stripe(config.stripe.secretKey, { maxNetworkRetries: 1, timeout: 10_000 }),
   webhookSecret: config.stripe.webhookSecret,
 } : undefined;
-const app = createApp(config.clientOrigin, database, authentication, config.productStorageDir, config.currency, gateway);
+const app = createApp(config.clientOrigin, database, authentication, config.productStorageDir, config.currency, gateway, config.productStorage);
 
 const server = app.listen(config.port, config.host, () => {
   console.info(`PixelMart API listening on ${config.host}:${config.port}`);

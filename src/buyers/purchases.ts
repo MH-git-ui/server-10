@@ -1,14 +1,12 @@
-import { constants } from "node:fs";
-import { lstat, open, realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
 import { ObjectId } from "mongodb";
 import type { Db, Decimal128 } from "mongodb";
 import { CheckoutError, publicOrder } from "./checkout.ts";
 import type { Order, OrderItem } from "./checkout.ts";
+import { storageKeyPattern } from "../products/private-storage.ts";
+import type { PrivateProductStorage } from "../products/private-storage.ts";
 
 const pageSize = 10;
 const recentLimit = 5;
-const storageKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const paidPurchase = { status: "completed", paymentStatus: "paid" } as const;
 
 export function readPurchasePage(value: unknown) {
@@ -108,7 +106,7 @@ function downloadName(item: OrderItem) {
   return `pixelmart-${item.productId}.${extension}`;
 }
 
-export async function openPurchaseDownload(database: Db, directory: string, buyerId: string, orderId: string, productId: string) {
+export async function openPurchaseDownload(database: Db, storage: PrivateProductStorage, buyerId: string, orderId: string, productId: string) {
   const order = await database.collection<Order>("orders").findOne({
     _id: new ObjectId(orderId), "buyer.id": buyerId, "items.productId": productId,
   }, { projection: { status: 1, paymentStatus: 1, items: { $elemMatch: { productId } } } });
@@ -117,26 +115,7 @@ export async function openPurchaseDownload(database: Db, directory: string, buye
   if (order.status !== paidPurchase.status || order.paymentStatus !== paidPurchase.paymentStatus) {
     throw new CheckoutError("Downloads are available after payment is verified.", 403);
   }
-  const missing = () => new CheckoutError("The purchased file is unavailable.", 404);
-  if (!storageKeyPattern.test(item.storageKey)) throw missing();
-
-  try {
-    const root = await realpath(directory);
-    const path = join(root, item.storageKey);
-    const entry = await lstat(path);
-    if (!entry.isFile() || dirname(await realpath(path)) !== root) throw missing();
-    const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-    try {
-      const info = await file.stat();
-      if (!info.isFile() || info.ino !== entry.ino || info.dev !== entry.dev || info.size !== item.fileSizeBytes) throw missing();
-      return { file, size: info.size, filename: downloadName(item) };
-    } catch (error) {
-      await file.close();
-      throw error;
-    }
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP") throw missing();
-    throw error;
-  }
+  const file = await storage.open(item.storageKey, item.fileSizeBytes);
+  if (!file) throw new CheckoutError("The purchased file is unavailable.", 404);
+  return { file, filename: downloadName(item) };
 }

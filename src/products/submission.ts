@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import { rm } from "node:fs/promises";
 import { MongoServerError, ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import type { Product } from "../catalog/products.ts";
 import { approvedSellerFilter } from "../sellers/applications.ts";
 import { validateProductFile, validateProductFields } from "./validation.ts";
-import { writePrivateProductFile } from "./private-storage.ts";
+import type { PrivateProductStorage } from "./private-storage.ts";
 
 type SubmittedProduct = Product & { storageKey: string; originalFileName: string };
 
@@ -19,7 +18,7 @@ export async function getApprovedStore(database: Db, userId: string) {
 
 type SubmissionFields = ReturnType<typeof validateProductFields>;
 
-export async function persistSubmission(database: Db, storageDir: string, seller: { id: string; displayName: string }, fields: SubmissionFields, file: Express.Multer.File) {
+export async function persistSubmission(database: Db, storage: PrivateProductStorage, seller: { id: string; displayName: string }, fields: SubmissionFields, file: Express.Multer.File) {
   const { submissionKey, ...details } = fields;
   const fileInfo = validateProductFile(file);
   const id = new ObjectId(createHash("sha256").update(`${seller.id}:${submissionKey.toLowerCase()}`).digest("hex").slice(0, 24));
@@ -31,7 +30,7 @@ export async function persistSubmission(database: Db, storageDir: string, seller
     return { id: id.toHexString(), name: existing.name, status: existing.status, created: false };
   }
 
-  const { storageKey, filePath } = await writePrivateProductFile(storageDir, file.buffer);
+  const storageKey = await storage.write(file.buffer);
 
   const now = new Date();
   const record: SubmittedProduct & { _id: ObjectId } = {
@@ -56,10 +55,10 @@ export async function persistSubmission(database: Db, storageDir: string, seller
     // successful but unacknowledged write is kept private until it can be reconciled.
     const saved = await lookup().catch(() => undefined);
     if (saved) {
-      if (saved.storageKey !== storageKey) await rm(filePath, { force: true });
+      if (saved.storageKey !== storageKey) await storage.remove(storageKey);
       if (saved.seller.id === seller.id) return { id: id.toHexString(), name: saved.name, status: saved.status, created: false };
     } else if (error instanceof MongoServerError && error.code === 11000) {
-      await rm(filePath, { force: true });
+      await storage.remove(storageKey);
     }
     throw error;
   }

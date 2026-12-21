@@ -4,6 +4,7 @@ import type { ErrorRequestHandler } from "express";
 import type { Db } from "mongodb";
 import type { Authentication } from "./auth.ts";
 import { isActiveAccount } from "./authorization.ts";
+import { createDiskProductStorage, createMongoProductStorage } from "./products/private-storage.ts";
 import { createCatalogRouter } from "./routes/catalog.ts";
 import { createRecommendationsRouter } from "./routes/recommendations.ts";
 import { createDashboardRouter } from "./routes/dashboard.ts";
@@ -37,8 +38,11 @@ const handleError: ErrorRequestHandler = (error, _request, response, next) => {
   response.status(500).json({ error: "Internal server error" });
 };
 
-export function createApp(clientOrigin: string, database: Db | null, authentication?: Authentication, productStorageDir = "private-products", currency = "USD", gateway?: StripeGateway) {
+export function createApp(clientOrigin: string, database: Db | null, authentication?: Authentication, productStorageDir = "private-products", currency = "USD", gateway?: StripeGateway, productStorage: "disk" | "mongodb" = "disk") {
   const app = express();
+  const storage = productStorage === "mongodb"
+    ? database && createMongoProductStorage(database)
+    : createDiskProductStorage(productStorageDir);
   app.disable("x-powered-by");
   app.use(cors({
     origin: (origin, callback) => callback(null, origin === clientOrigin),
@@ -50,7 +54,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/recommendations", createRecommendationsRouter(clientOrigin, database, currency));
   app.use("/api/dashboard", createDashboardRouter(authentication));
   app.use("/api/seller-applications", createSellerApplicationsRouter(clientOrigin, database, authentication));
-  app.use("/api/seller/products", createSellerProductsRouter(clientOrigin, database, productStorageDir, authentication));
+  app.use("/api/seller/products", createSellerProductsRouter(clientOrigin, database, storage, authentication));
   app.use("/api/seller/profile", createSellerProfileRouter(clientOrigin, database, authentication));
   app.use("/api/seller", createSellerReportsRouter(database, authentication));
   app.use("/api/stores", createPublicStoreRouter(database));
@@ -63,7 +67,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/admin/reviews", createAdminReviewsRouter(clientOrigin, database, authentication));
   const payments = database && gateway ? createStripePayments(database, gateway, clientOrigin) : undefined;
   app.use("/api/payments", createStripeWebhookRouter(payments));
-  app.use("/api/buyer/purchases", createBuyerPurchasesRouter(database, productStorageDir, authentication));
+  app.use("/api/buyer/purchases", createBuyerPurchasesRouter(database, storage, authentication));
   app.use("/api/buyer/reviews", createBuyerReviewsRouter(clientOrigin, database, authentication));
   app.use("/api/buyer/profile", createBuyerProfileRouter(clientOrigin, database, authentication));
   app.use("/api/buyer", createBuyerCheckoutRouter(clientOrigin, database, currency, authentication, payments));

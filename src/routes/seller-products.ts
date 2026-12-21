@@ -8,6 +8,7 @@ import type { Authentication } from "../auth.ts";
 import { verifySeller, verifyToken } from "../authorization.ts";
 import type { VerifiedUser } from "../authorization.ts";
 import { createProductCategories } from "../products/categories.ts";
+import type { PrivateProductStorage } from "../products/private-storage.ts";
 import { getApprovedStore, persistSubmission } from "../products/submission.ts";
 import { allowedFileTypes, maxProductBytes, ProductInputError, productFileType, validateProductDetails, validateProductFields } from "../products/validation.ts";
 import { getManagedProduct, listManagedProducts, ManagementInputError, readManagementQuery, readProductRevision } from "../products/management.ts";
@@ -37,7 +38,7 @@ async function respondToConflict(products: Collection<Product>, id: ObjectId, se
   response.status(409).json({ error: "This product changed since you opened it. Refresh and review its latest information." });
 }
 
-export function createSellerProductsRouter(clientOrigin: string, database: Db | null, storageDir: string, authentication?: Authentication) {
+export function createSellerProductsRouter(clientOrigin: string, database: Db | null, storage: PrivateProductStorage | null, authentication?: Authentication) {
   const router = Router();
   const categories = database ? createProductCategories(database) : null;
   const products = database?.collection<Product>("products");
@@ -90,7 +91,7 @@ export function createSellerProductsRouter(clientOrigin: string, database: Db | 
   });
 
   router.post("/", requireMultipart, upload.single("productFile"), async (request, response) => {
-    if (!categories || !database) { response.status(503).json(unavailable); return; }
+    if (!categories || !database || !storage) { response.status(503).json(unavailable); return; }
     const user = response.locals.user as VerifiedUser;
     const displayName = await getApprovedStore(database, user.id);
     if (!displayName) { response.status(403).json({ error: "An approved seller application is required." }); return; }
@@ -98,14 +99,14 @@ export function createSellerProductsRouter(clientOrigin: string, database: Db | 
     const fields = validateProductFields(request.body ?? {});
     if (!await categories.isActive(fields.category)) throw new ProductInputError("Select an active category.");
     if (!request.file) throw new ProductInputError("Choose a digital product file.");
-    const product = await persistSubmission(database, storageDir, { id: user.id, displayName }, fields, request.file);
+    const product = await persistSubmission(database, storage, { id: user.id, displayName }, fields, request.file);
     response.status(product.created ? 201 : 200).json({ product: { id: product.id, name: product.name, status: product.status } });
   });
 
   router.patch("/:id", requireMultipart, upload.single("productFile"), async (request, response) => {
     const { id } = request.params;
     if (typeof id !== "string" || !ObjectId.isValid(id)) throw new ManagementInputError("Invalid product ID.");
-    if (!products || !categories || !database) { response.status(503).json(unavailable); return; }
+    if (!products || !categories || !database || !storage) { response.status(503).json(unavailable); return; }
     const user: VerifiedUser = response.locals.user;
     if (!await getApprovedStore(database, user.id)) { response.status(403).json({ error: "An approved seller application is required." }); return; }
     const body = request.body ?? {};
@@ -116,7 +117,7 @@ export function createSellerProductsRouter(clientOrigin: string, database: Db | 
     const details = validateProductDetails(body);
     if (!await categories.isActive(details.category)) throw new ProductInputError("Select an active category.");
     const productId = new ObjectId(id);
-    const result = await updateSellerProduct(products, productId, user.id, revision, details, request.file, storageDir);
+    const result = await updateSellerProduct(products, productId, user.id, revision, details, request.file, storage);
     if (!result) { await respondToConflict(products, productId, user.id, response); return; }
     response.json({ product: result });
   });

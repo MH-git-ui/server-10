@@ -2,6 +2,15 @@
 
 PixelMart is a marketplace for digital products from independent creators. This repository hosts its Express API and MongoDB integration.
 
+The client repository tracks the live site and API links. [PixelMart project overview](https://github.com/MH-git-ui/Assignment-10)
+
+## Features
+
+- Public catalog search, active category options, product details, storefronts, and Gemini recommendations.
+- Better Auth sessions with Buyer, Seller, and Admin permissions and account blocking.
+- Seller applications, product moderation, managed categories, private uploads, and sales reports.
+- Stripe Checkout verification, paid-order downloads, verified reviews, and admin order and payment audits.
+
 ## Run locally
 
 Use Node.js 24 and pnpm. From the server directory, run the following in PowerShell.
@@ -22,6 +31,7 @@ The API listens on `http://127.0.0.1:5000` by default. Use `pnpm build` to compi
 | `MONGODB_URI` | MongoDB connection string. Add credentials in `.env` or the hosting platform’s environment. | Unset |
 | `MONGODB_DB` | Application database name | `pixelmart` |
 | `PRIVATE_PRODUCT_DIR` | Private digital product file storage directory | `private-products` |
+| `PRIVATE_PRODUCT_STORAGE` | Set to `mongodb` on a host with an ephemeral filesystem | `disk` |
 | `BETTER_AUTH_SECRET` | Random persistent signing secret for Better Auth | Unset |
 | `MONGODB_AUTH_TRANSACTIONS` | Set to `true` for a replica set or sharded deployment | `false` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth credentials. Set both to enable Google sign-in. | Unset |
@@ -68,7 +78,7 @@ Applications are embedded in the Better Auth `user` document. Approval sets the 
 
 `GET /api/seller/products/options` returns active MongoDB categories, permitted file extensions, and the 10 MB upload limit. `POST /api/seller/products` accepts one `productFile` multipart attachment along with store product details and a `submissionKey` UUID used for retry protection. The server derives the seller from their verified account and approved store application, validates the category, prices, URLs, tags, file extension and file signature, and creates a `pending` product. Only approved products are returned by the public catalog.
 
-The digital file is stored using a random storage key in the private server directory, and the product record stores that key and the original file name. The public API excludes both. The default directory is ignored by Git and is outside the public client directory. For deployment, configure `PRIVATE_PRODUCT_DIR` to a persistent private volume accessible to the API server. The upload endpoint accepts ZIP, FIG, PDF, EPUB, PNG, JPEG, SVG, PSD, and PPTX files up to 10 MB. Product files are never extracted or executed by the upload handler.
+The digital file uses a random storage key, and the product record stores that key and the original file name. The public API excludes both. Local storage uses a private directory outside the client. For deployment on an ephemeral filesystem, set `PRIVATE_PRODUCT_STORAGE=mongodb` to store files in the private `private_product_files` collection. Keep the same storage backend across deployments so existing purchases can locate their files. The upload endpoint accepts ZIP, FIG, PDF, EPUB, PNG, JPEG, SVG, PSD, and PPTX files up to 10 MB. Product files are never extracted or executed by the upload handler.
 
 ### Product management and review
 
@@ -130,4 +140,4 @@ The payment gateway is disabled until both Stripe credentials are configured.
 
 ## Packages
 
-The server uses Express, the MongoDB Node.js driver, `cors`, Better Auth, the Better Auth MongoDB adapter, and the official Stripe SDK. TypeScript and type definitions are development dependencies.
+The server uses Express, the MongoDB Node.js driver, `cors`, Better Auth, the Better Auth MongoDB adapter, Multer, and the official Stripe SDK. TypeScript and type definitions for Express, CORS, Multer, and Node.js are development dependencies.

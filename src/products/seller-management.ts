@@ -1,15 +1,14 @@
-import { rm } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { Collection, ObjectId } from "mongodb";
 import type { Product } from "../catalog/products.ts";
 import { ManagementInputError, productRevisionFilter, readProductRevision } from "./management.ts";
-import { writePrivateProductFile } from "./private-storage.ts";
+import type { PrivateProductStorage } from "./private-storage.ts";
 import { ProductInputError, validateProductDetails, validateProductFile } from "./validation.ts";
 
 type Revision = ReturnType<typeof readProductRevision>;
 type ProductDetails = ReturnType<typeof validateProductDetails>;
 
-export async function updateSellerProduct(products: Collection<Product>, id: ObjectId, sellerId: string, revision: Revision, details: ProductDetails, file: Express.Multer.File | undefined, storageDir: string) {
+export async function updateSellerProduct(products: Collection<Product>, id: ObjectId, sellerId: string, revision: Revision, details: ProductDetails, file: Express.Multer.File | undefined, storage: PrivateProductStorage) {
   const filter = productRevisionFilter(id, revision, sellerId);
   const current = await products.findOne(filter);
   if (!current) return null;
@@ -33,7 +32,7 @@ export async function updateSellerProduct(products: Collection<Product>, id: Obj
 
   const now = new Date();
   const fileInfo = file ? validateProductFile(file) : undefined;
-  const replacement = file ? await writePrivateProductFile(storageDir, file.buffer) : undefined;
+  const replacement = file ? await storage.write(file.buffer) : undefined;
   const history = replacement && current.storageKey ? {
     storageKey: current.storageKey, originalFileName: current.originalFileName,
     fileType: current.fileType, fileSizeBytes: current.fileSizeBytes,
@@ -45,7 +44,7 @@ export async function updateSellerProduct(products: Collection<Product>, id: Obj
   const updated = await products.findOneAndUpdate(filter, {
     $set: {
       ...details, ...fileInfo,
-      ...(replacement ? { storageKey: replacement.storageKey } : {}),
+      ...(replacement ? { storageKey: replacement } : {}),
       status: "pending", revision: revision.expectedRevision + 1, updatedAt: now,
     },
     $unset: { rejectionReason: "", moderatedAt: "", moderatedBy: "" },
@@ -53,7 +52,7 @@ export async function updateSellerProduct(products: Collection<Product>, id: Obj
   }, { returnDocument: "after", projection: { _id: 1, name: 1, status: 1, revision: 1 } });
 
   if (!updated) {
-    if (replacement) await rm(replacement.filePath, { force: true });
+    if (replacement) await storage.remove(replacement);
     return null;
   }
   return { id: id.toHexString(), name: updated.name, status: updated.status, revision: updated.revision, changed: true };

@@ -7,6 +7,7 @@ import type { Authentication } from "../auth.ts";
 import { verifyBuyer, verifyToken } from "../authorization.ts";
 import { CheckoutError, readProductId } from "../buyers/checkout.ts";
 import { getBuyerOverview, listBuyerPurchases, openPurchaseDownload, readPurchasePage, recordPurchaseDownload } from "../buyers/purchases.ts";
+import type { PrivateProductStorage } from "../products/private-storage.ts";
 
 const overviewUnavailable = { error: "Buyer dashboard statistics are temporarily unavailable." };
 
@@ -15,7 +16,7 @@ const handlePurchaseError: ErrorRequestHandler = (error, _request, response, nex
   next(error);
 };
 
-export function createBuyerPurchasesRouter(database: Db | null, storageDir: string, authentication?: Authentication) {
+export function createBuyerPurchasesRouter(database: Db | null, storage: PrivateProductStorage | null, authentication?: Authentication) {
   const router = Router();
   router.use(verifyToken(authentication), verifyBuyer);
   router.get("/", async (request, response) => {
@@ -35,19 +36,19 @@ export function createBuyerPurchasesRouter(database: Db | null, storageDir: stri
     }
   });
   router.get("/:orderId/items/:productId/download", async (request, response) => {
-    if (!database) { response.status(503).json({ error: "Downloads are temporarily unavailable." }); return; }
+    if (!database || !storage) { response.status(503).json({ error: "Downloads are temporarily unavailable." }); return; }
     const orderId = readProductId(request.params.orderId);
     const productId = readProductId(request.params.productId);
     const buyerId: string = response.locals.user.id;
-    const { file, size, filename } = await openPurchaseDownload(database, storageDir, buyerId, orderId, productId);
+    const { file, filename } = await openPurchaseDownload(database, storage, buyerId, orderId, productId);
     try {
       response.attachment(filename).type("application/octet-stream").set({
-        "Content-Length": String(size),
+        "Content-Length": String(file.size),
         "X-Content-Type-Options": "nosniff",
         "Cross-Origin-Resource-Policy": "same-origin",
       });
       if (request.method === "HEAD") { response.end(); return; }
-      await pipeline(file.createReadStream({ autoClose: false }), response);
+      await pipeline(file.stream(), response);
     } catch (error) {
       if (!response.destroyed) throw error;
       return;
