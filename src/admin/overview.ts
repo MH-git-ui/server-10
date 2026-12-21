@@ -1,4 +1,6 @@
 import type { Db, Decimal128 } from "mongodb";
+import { categoryNameStages } from "../catalog/products.ts";
+import type { ManagedCategoryName } from "../catalog/products.ts";
 
 const monthCount = 6;
 const aggregateOptions = { maxTimeMS: 4_000 };
@@ -52,7 +54,7 @@ export async function getAdminOverview(database: Db, now = new Date()) {
         ],
       } },
     ], aggregateOptions).next(),
-    database.collection("products").aggregate<Count & { _id: string; pending: number }>([
+    database.collection("products").aggregate<Count & ManagedCategoryName & { category: string; pending: number }>([
       { $match: { deletedAt: { $exists: false } } },
       { $group: {
         _id: { $trim: { input: { $ifNull: ["$category", ""] } } },
@@ -60,6 +62,8 @@ export async function getAdminOverview(database: Db, now = new Date()) {
         pending: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } },
       } },
       { $sort: { count: -1, _id: 1 } },
+      { $project: { _id: 0, category: "$_id", count: 1, pending: 1 } },
+      ...categoryNameStages,
     ], aggregateOptions).toArray(),
     database.collection("orders").aggregate<{
       total: Count[];
@@ -116,6 +120,6 @@ export async function getAdminOverview(database: Db, now = new Date()) {
       sales: orders?.sales.find((row) => row._id === month)?.count ?? 0,
       registrations: users?.registrations.find((row) => row._id === month)?.count ?? 0,
     })),
-    categories: categories.map(({ _id, count }) => ({ category: _id, count })),
+    categories: categories.map(({ category, categoryName, count }) => ({ category, categoryName, count })),
   };
 }
