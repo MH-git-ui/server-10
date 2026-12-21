@@ -1,10 +1,11 @@
 import { Router } from "express";
 import type { ErrorRequestHandler } from "express";
-import { MongoNetworkError, MongoServerError, MongoServerSelectionError, ObjectId } from "mongodb";
+import { MongoNetworkError, MongoOperationTimeoutError, MongoServerError, MongoServerSelectionError, ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { getProduct, listProducts } from "../catalog/products.ts";
 import type { Product } from "../catalog/products.ts";
 import { CatalogQueryError, parseCatalogQuery } from "../catalog/query.ts";
+import { createProductCategories } from "../products/categories.ts";
 import { listProductReviews, readReviewProductId, readReviewsPage, ReviewError } from "../reviews/product-reviews.ts";
 
 const unavailable = { error: "Product catalog is temporarily unavailable" };
@@ -22,6 +23,7 @@ const handleCatalogError: ErrorRequestHandler = (error, _request, response, next
   if (
     error instanceof MongoServerSelectionError ||
     error instanceof MongoNetworkError ||
+    error instanceof MongoOperationTimeoutError ||
     (error instanceof MongoServerError && error.codeName === "MaxTimeMSExpired")
   ) {
     response.status(503).json(unavailable);
@@ -34,6 +36,7 @@ const handleCatalogError: ErrorRequestHandler = (error, _request, response, next
 export function createCatalogRouter(database: Db | null) {
   const router = Router();
   const products = database?.collection<Product>("products");
+  const categories = database ? createProductCategories(database) : null;
 
   router.get("/", async (request, response) => {
     const query = parseCatalogQuery(request.query);
@@ -43,6 +46,12 @@ export function createCatalogRouter(database: Db | null) {
     }
 
     response.json(await listProducts(products, query));
+  });
+
+  router.get("/categories", async (_request, response) => {
+    response.set("Cache-Control", "no-store");
+    if (!categories) { response.status(503).json(unavailable); return; }
+    response.json({ categories: await categories.listActive() });
   });
 
   router.get("/:id/reviews", async (request, response) => {
