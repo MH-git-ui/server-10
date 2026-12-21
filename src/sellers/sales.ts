@@ -13,11 +13,17 @@ type Earnings = Amounts & { currency: string; unitsSold: number };
 type MonthlyEarnings = Earnings & { month: string };
 
 function saleAmounts({ grossInMinorUnits, commissionInMinorUnits, netInMinorUnits }: Amounts) {
-  const gross = Number(grossInMinorUnits.toString());
-  const commission = Number(commissionInMinorUnits.toString());
-  const net = Number(netInMinorUnits.toString());
-  if (![gross, commission, net].every(Number.isSafeInteger)) throw new Error("Seller amounts exceed the safe reporting range.");
-  return { grossInMinorUnits: gross, commissionInMinorUnits: commission, netInMinorUnits: net };
+  return {
+    grossInMinorUnits: readMinorUnits(grossInMinorUnits),
+    commissionInMinorUnits: readMinorUnits(commissionInMinorUnits),
+    netInMinorUnits: readMinorUnits(netInMinorUnits),
+  };
+}
+
+function readMinorUnits(amount: Decimal128) {
+  const value = Number(amount.toString());
+  if (!Number.isSafeInteger(value)) throw new Error("Seller amounts exceed the safe reporting range.");
+  return value;
 }
 
 function sellerSaleItems(sellerId: string): Document[] {
@@ -83,5 +89,89 @@ export async function getSellerEarnings(database: Db, sellerId: string, page: nu
     totals: (result?.totals ?? []).map((total) => ({ ...total, ...saleAmounts(total) })),
     history: history.slice(0, pageSize).map((month) => ({ ...month, ...saleAmounts(month) })),
     page, hasNext: history.length > pageSize, commissionPercent: sellerCommissionPercent,
+  };
+}
+
+type ProductStatistics = {
+  total: number;
+  approved: number;
+  pending: number;
+  rejected: number;
+  averageRating: number | null;
+};
+type BestSeller = { _id: string; name: string; unitsSold: number };
+type OverviewEarnings = { _id: string; unitsSold: number; net: Decimal128 };
+type MonthlyOverviewEarnings = { _id: { currency: string; month: string }; unitsSold: number; net: Decimal128 };
+
+export async function getSellerOverview(database: Db, sellerId: string, now = new Date()) {
+  const monthCount = 6;
+  const months = Array.from({ length: monthCount }, (_, index) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthCount + 1 + index, 1)).toISOString().slice(0, 7),
+  );
+  const options = { maxTimeMS: 4_000 };
+  const [products, sales] = await Promise.all([
+    database.collection("products").aggregate<ProductStatistics>([
+      { $match: { "seller.id": sellerId, deletedAt: { $exists: false } } },
+      { $group: {
+        _id: null,
+        total: { $sum: 1 },
+        approved: { $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] } },
+        pending: { $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] } },
+        rejected: { $sum: { $cond: [{ $eq: ["$status", "rejected"] }, 1, 0] } },
+        averageRating: { $avg: { $cond: [{ $gt: ["$ratingCount", 0] }, "$averageRating", null] } },
+      } },
+      { $project: { _id: 0 } },
+    ], options).next(),
+    database.collection<Order>("orders").aggregate<{
+      totals: OverviewEarnings[];
+      monthly: MonthlyOverviewEarnings[];
+      bestSellers: BestSeller[];
+    }>([
+      ...sellerSaleItems(sellerId),
+      { $facet: {
+        totals: [
+          { $group: { _id: "$currency", unitsSold: { $sum: "$quantity" }, net: { $sum: "$netInMinorUnits" } } },
+          { $sort: { _id: 1 } },
+        ],
+        monthly: [
+          { $match: { paidAt: { $gte: new Date(`${months[0]}-01T00:00:00Z`), $lte: now } } },
+          { $group: {
+            _id: { currency: "$currency", month: { $dateToString: { date: "$paidAt", format: "%Y-%m", timezone: "UTC" } } },
+            unitsSold: { $sum: "$quantity" },
+            net: { $sum: "$netInMinorUnits" },
+          } },
+        ],
+        bestSellers: [
+          { $group: {
+            _id: "$productId",
+            name: { $top: { sortBy: { paidAt: -1, orderId: -1 }, output: "$productName" } },
+            unitsSold: { $sum: "$quantity" },
+          } },
+          { $sort: { unitsSold: -1, _id: 1 } },
+          { $limit: 5 },
+        ],
+      } },
+    ], options).next(),
+  ]);
+
+  const totals = sales?.totals ?? [];
+  const monthly = sales?.monthly ?? [];
+  return {
+    products: products ?? { total: 0, approved: 0, pending: 0, rejected: 0, averageRating: null },
+    totalSales: totals.reduce((sum, total) => sum + total.unitsSold, 0),
+    monthlySales: months.map((month) => ({
+      month,
+      unitsSold: monthly.filter((row) => row._id.month === month).reduce((sum, row) => sum + row.unitsSold, 0),
+    })),
+    earnings: totals.map(({ _id: currency, net }) => ({
+      currency,
+      netInMinorUnits: readMinorUnits(net),
+      monthly: months.map((month) => {
+        const row = monthly.find(({ _id }) => _id.currency === currency && _id.month === month);
+        return { month, netInMinorUnits: row ? readMinorUnits(row.net) : 0 };
+      }),
+    })),
+    bestSellers: (sales?.bestSellers ?? []).map(({ _id, name, unitsSold }) => ({ productId: _id, name, unitsSold })),
+    commissionPercent: sellerCommissionPercent,
   };
 }

@@ -1,18 +1,18 @@
 import { Router } from "express";
 import type { ErrorRequestHandler, RequestHandler } from "express";
-import { MongoNetworkError, MongoServerError, MongoServerSelectionError } from "mongodb";
+import { MongoNetworkError, MongoOperationTimeoutError, MongoServerError, MongoServerSelectionError } from "mongodb";
 import type { Db } from "mongodb";
 import type { Authentication } from "../auth.ts";
 import { verifySeller, verifyToken } from "../authorization.ts";
 import { getApprovedStore } from "../products/submission.ts";
-import { getSellerEarnings, listSellerSales } from "../sellers/sales.ts";
+import { getSellerEarnings, getSellerOverview, listSellerSales } from "../sellers/sales.ts";
 import { listSellerReviews, readSellerReviewFilters, ReviewError } from "../reviews/product-reviews.ts";
 
 const unavailable = { error: "Seller reports are temporarily unavailable." };
 
 const handleReportsError: ErrorRequestHandler = (error, _request, response, next) => {
   if (error instanceof ReviewError) { response.status(error.status).json({ error: error.message }); return; }
-  if (error instanceof MongoNetworkError || error instanceof MongoServerSelectionError || (error instanceof MongoServerError && error.codeName === "MaxTimeMSExpired")) {
+  if (error instanceof MongoNetworkError || error instanceof MongoOperationTimeoutError || error instanceof MongoServerSelectionError || (error instanceof MongoServerError && error.codeName === "MaxTimeMSExpired")) {
     response.status(503).json(unavailable);
     return;
   }
@@ -37,6 +37,7 @@ export function createSellerReportsRouter(database: Db | null, authentication?: 
   };
 
   const sellerAccess = [verifyToken(authentication), verifySeller];
+  router.get("/overview", sellerAccess, report((db, sellerId) => getSellerOverview(db, sellerId)));
   router.get("/sales", sellerAccess, report(listSellerSales));
   router.get("/earnings", sellerAccess, report(getSellerEarnings));
   router.get("/reviews", sellerAccess, report((db, sellerId, page, query) => listSellerReviews(db, sellerId, page, readSellerReviewFilters(query))));
