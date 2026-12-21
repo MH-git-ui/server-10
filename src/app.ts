@@ -21,6 +21,7 @@ import { createAdminReviewsRouter } from "./routes/admin-reviews.ts";
 import { createBuyerCheckoutRouter } from "./routes/buyer-checkout.ts";
 import { createBuyerPurchasesRouter } from "./routes/buyer-purchases.ts";
 import { createBuyerReviewsRouter } from "./routes/buyer-reviews.ts";
+import { createBuyerProfileRouter } from "./routes/buyer-profile.ts";
 import { createStripePayments } from "./payments/stripe-payments.ts";
 import type { StripeGateway } from "./payments/stripe-payments.ts";
 import { createStripeWebhookRouter } from "./routes/stripe-webhook.ts";
@@ -62,6 +63,7 @@ export function createApp(clientOrigin: string, database: Db | null, authenticat
   app.use("/api/payments", createStripeWebhookRouter(payments));
   app.use("/api/buyer/purchases", createBuyerPurchasesRouter(database, productStorageDir, authentication));
   app.use("/api/buyer/reviews", createBuyerReviewsRouter(clientOrigin, database, authentication));
+  app.use("/api/buyer/profile", createBuyerProfileRouter(clientOrigin, database, authentication));
   app.use("/api/buyer", createBuyerCheckoutRouter(clientOrigin, database, currency, authentication, payments));
   app.get("/api/auth/settings", (_request, response) => {
     response.set("Cache-Control", "no-store").json({ googleEnabled: authentication?.googleEnabled ?? false });
