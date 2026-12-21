@@ -31,6 +31,7 @@ export type OrderItem = {
   originalFileName?: string;
   fileType: string;
   fileSizeBytes: number;
+  lastDownloadedAt?: Date;
 };
 type Totals = { subtotalInMinorUnits: number; discountInMinorUnits: number; totalInMinorUnits: number };
 export type OrderPayment = {
