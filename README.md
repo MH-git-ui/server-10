@@ -1,4 +1,4 @@
-# PixelMart server
+# PixelMart — Digital Product Marketplace API
 
 PixelMart is a marketplace for digital products from independent creators. This repository hosts its Express API and MongoDB integration.
 
@@ -140,4 +140,11 @@ The payment gateway is disabled until both Stripe credentials are configured.
 
 ## Packages
 
-The server uses Express, the MongoDB Node.js driver, `cors`, Better Auth, the Better Auth MongoDB adapter, Multer, and the official Stripe SDK. TypeScript and type definitions for Express, CORS, Multer, and Node.js are development dependencies.
+| Packages | Purpose |
+| --- | --- |
+| `express`, `cors` | HTTP API and allowed origins |
+| `mongodb` | Data storage, aggregation and indexes |
+| `better-auth`, `@better-auth/mongo-adapter` | Sessions and MongoDB-backed authentication |
+| `multer` | Product file uploads |
+| `stripe` | Checkout and webhook verification |
+| `typescript`, `@types/node`, `@types/express`, `@types/cors`, `@types/multer` | Type checking and development types |
