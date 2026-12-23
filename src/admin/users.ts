@@ -61,7 +61,7 @@ export function readUsersQuery({ q = "", page = "1" }: Record<string, unknown>) 
 }
 
 export async function listUsers(db: Db, { q, page }: ReturnType<typeof readUsersQuery>) {
-  const pageSize = 12;
+  const pageSize = 10;
   const match: Filter<User> = { ...supportedUsers };
   if (q) {
     const literal = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
