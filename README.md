@@ -2,7 +2,7 @@
 
 PixelMart is a marketplace for digital products from independent creators. This repository hosts its Express API and MongoDB integration.
 
-The client repository tracks the live site and API links. [PixelMart project overview](https://github.com/MH-git-ui/Assignment-10)
+The client and Express API are deployed on Render. [Live PixelMart](https://pixelmart-a10-mh.onrender.com/) · [API health](https://pixelmart-a10-mh-api.onrender.com/health) · [Client repository](https://github.com/MH-git-ui/Assignment-10)
 
 ## Features
 
